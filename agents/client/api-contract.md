@@ -40,7 +40,7 @@
 - `PATCH /api/user/me/nickname` — USER 인증. nickname 1~20자, 공백 불가; `response.nickname`. 기존 pending 가입의 대체 endpoint가 아니다.
 - `DELETE /api/user/me` — USER 인증. 탈퇴 및 cookie 만료. React 마이 페이지에서 확인 후 호출한다.
 - `GET /api/users/me/liked-boards?page=` — USER 인증. 접근 가능한 `tagnote-api`의 `LikeApi`/`LikeController`/`LikedBoardResponse` 기준으로 0-based page, 크기 8, `response.items`의 `boardId`·`author`·`content`, `response.totalCount`를 반환한다. 지정 `migration-server` worktree는 현재 환경에 없어 최신 계약 확인 및 실행 응답 검증은 보류한다.
-- 현재 접근 가능한 `BoardApi`/`BoardController`와 `BoardUserTagController`에 사용자별 작성 태그 목록 API는 없다. `/api/boards/user-tags`는 태그 이름 기준 공개 목록이므로 내 태그 조회로 사용할 수 없다.
+- `BoardApi`/`BoardController`와 `BoardUserTagController`에는 사용자별 작성 태그 목록 API가 없다. `/api/boards/user-tags`는 태그 이름 기준 공개 목록이므로 내 태그 조회로 사용할 수 없다. 2026-12-03 COLLECTION-001부터 내 태그 목록은 `GET /api/users/me/user-tags`(아래 UserTag 컬렉션 절)를 사용한다.
 - `/api/user/register`와 `/api/user/check-registration` — 최신 Controller에 없다. 전자는 ADR-015에서 제거했다. React `authService` 및 `NicknamePage`에 과거 호출이 남아 있으므로 M2-2에서 실제 호출자를 확인해 정리한다. pending user → nickname 등록은 현재 서버 계약이 아니다.
 
 ## Catalog · Track
@@ -60,7 +60,9 @@
 - 2026-10-28 React `CatalogSubjectPage`는 위 Artist·Album 상세와 관련 목록 4개 endpoint를 `catalogDetailService`로 호출한다. 접근 가능한 `tagnote-api`의 공개 `CatalogDetailApi` → Controller → DTO를 재확인했다. 지정된 `migration-server` worktree 및 실행 응답은 확인하지 못했다.
 - 2026-10-28 React의 Track·Album·Artist 상세 브라우저 주소는 `/{type}/{spotifyId}/{nameSlug}` 형식이다. `slug`는 클라이언트 표시용이고 API 요청에는 포함하지 않는다. 서버 조회는 기존 ID 기반 endpoint를 사용한다.
 - `POST /api/catalog/import` — 공개. `{ "subjectType": "TRACK|ALBUM", "spotifyId": "..." }`; `response.subjectType`과 해당 `track` 또는 `album`. ARTIST import는 지원하지 않는다. 부분 provider 실패 시 성공한 import 결과를 버리지 않는 서버 정책이 있다.
-- `GET /api/catalog/tracks/{spotifyTrackId}/tags` 및 `GET /api/catalog/albums/{spotifyAlbumId}/tags` — 공개. path는 각각 Spotify Track/Album ID이고 요청 body·query는 없다. 성공 `response`는 `systemTags[{tagId,name,score}]`, `previewTags[{name,source}]`, `tagDisplayStatus`(`CONFIRMED|PREVIEW|EMPTY`)만 포함한다. Track은 TRACK subject의 visible resolved 태그(기존 Album 상속 포함), Album은 ALBUM subject의 visible resolved 태그를 반환하며 HIDDEN은 제외한다. 확정 태그가 없을 때만 저장된 검증 전 preview를 최대 5개 제공하고, 모두 없으면 두 목록은 빈 배열과 `EMPTY`다. 화면은 먼저 `POST /api/catalog/import`에 `subjectType=TRACK|ALBUM`과 `spotifyId`를 보내 Catalog 저장·외부 근거 수집·태그 계산을 트리거하고, 완료 후 태그 GET을 호출한다. GET은 저장 결과만 읽으며 외부 요청·DB 쓰기·Resolver 계산을 하지 않는다. import 전 Catalog 대상이 없으면 기존 정책의 HTTP 200, `success=false`, `response.exceptionCode=TRACK_NOT_FOUND|ALBUM_NOT_FOUND`, `response.status=404`다. 처리되지 않은 오류는 기존 error code 체계를 따른다. 상세 메타데이터는 기존 `GET /api/tracks/{trackId}` 또는 `GET /api/catalog/albums/{spotifyAlbumId}`로 별도 조회한다. 2026-11-02 서버 코드·Swagger 정적 계약 기준, 실행 미검증.
+- `GET /api/catalog/tracks/{spotifyTrackId}/tags`, `GET /api/catalog/albums/{spotifyAlbumId}/tags` — 공개, path에 Spotify ID를 전달한다. body·query는 없다. 저장 결과만 읽으며 외부 요청이나 계산을 시작하지 않는다. 성공 응답은 `response.systemTags`, `previewTags[{name,source}]`, `tagDisplayStatus=CONFIRMED|PREVIEW|EMPTY`다. HIDDEN은 제외한다. 확정 태그가 없으면 검증 전 preview를 최대 5개 제공한다. 미등록 대상은 HTTP 200, `success=false`, `response.exceptionCode=TRACK_NOT_FOUND|ALBUM_NOT_FOUND`, `response.status=404`다.
+- **2026-11-24 태그 항목 계약** — 두 GET의 `response.systemTags[]`, import POST의 `response.track.systemTags[]` 또는 `response.album.systemTags[]`는 `{tagId,name,score,tagType,origin,genreGraphNodeId}`이다. `tagType`은 저장된 `GENRE|STYLE|SCENE|COUNTRY|ERA|UNCLASSIFIED`다. `origin=TRACK`은 Track 자체 결과(수동 설정 포함), `ALBUM`은 Album 자체 또는 Track이 Album에서 상속한 결과다. 2026-11-25 추가된 `genreGraphNodeId`는 장르 지도 JSON의 노드 ID(`musicbrainz:genre:<MBID>`)이며 지도 MBID가 없으면 null이다. 타입과 독립적이며 앨범 상속 태그에도 적용한다. preview에는 노드 ID가 없으며 source는 외부 제공자를 뜻한다. 미분류 이름을 장르로 간주하지 않는다. 서버 코드·Swagger 기준, 실행 검증 대기.
+- **Track 상세 연동** — 화면 진입 시 Track import POST를 시작하고, 상세 메타데이터의 `spotifyAlbumId`가 확인되면 Album 태그 GET을 독립 호출한다. Album의 저장된 장르를 ‘앨범 장르 기반’으로 먼저 표시한다. POST에서 `origin=TRACK`인 표시 가능한 직접 장르를 받으면 교체한다. 늦은 Album GET은 직접 장르를 덮어쓰지 않는다. 직접 장르가 없거나 POST 실패 시 Album 표시를 유지한다. Album ID 부재·미등록·빈 결과는 Track 요청을 막지 않는다. POST에 최종 결과가 포함되어 후속 Track GET은 선택 사항이다. 이미 저장된 직접 장르도 POST 전에 표시하려면 동일 Track ID의 읽기 전용 GET을 독립 호출할 수 있다. 이는 클라이언트 연동 지침이다.
 - `GET /api/tracks?keyword=&page=` — 공개, page 0-based. `response.trackDataList`, `totalCount`. 현재 `trackService`가 사용한다.
 - `GET /api/tracks/{trackId}` — 공개. `response`는 기존 `trackId`, `artistName`, `title`, `albumName`, `imageUrl`에 nullable `spotifyArtistId`, `spotifyAlbumId`를 더한다. Artist ID는 표시하는 첫 Artist, Album ID는 같은 Track의 Album이다. 같은 Spotify Track 단건 응답에서 읽으며 DB 조회나 추가 Spotify 호출은 없다. `trackService`가 사용하며 ID가 있으면 Track 화면의 이름에서 각 상세 경로로 이동한다. 2026-10-29 서버 코드·Swagger 정적 계약 기준이며 실행 응답은 미검증이다.
 - `GET /api/tracks/ranking` — 공개. Redis 검색 횟수 점수 역순의 `response.keywordList`, 최대 10개. 현재 `trackService`가 사용한다. 2026-10-29 서버 코드·Swagger 정적 계약 기준이며 실행 응답은 미검증이다.
@@ -112,6 +114,17 @@ Notification에는 `domain/notification/NotificationApi.java`가 있고 Controll
 - `GET /api/notification/count` — US ER. `response.count`는 읽음 여부와 무관한 **전체 알림 수**다. 미읽음 수 API로 해석하지 않는다.
 - `PATCH /api/notification/all` — USER. 전체 읽음 처리.
 - `GET /api/board-user-tags/recent` — 공개. `boardId`, `userTag` 목록.
+
+## UserTag 컬렉션 (COLLECTION-001)
+
+2026-12-03 서버 `domain/usertag/UserTagApi.java` → `UserTagController` → DTO 정적 계약 기준. 실행 응답은 미검증이다. 모두 USER 인증 필요(미인증 HTTP 403). 도메인 오류는 기존 정책대로 HTTP 200, `success=false`, `response.exceptionCode`/`response.status`이고, 요청 validation 실패만 HTTP 400이다. 기존 Board API는 COLLECTION-004까지 그대로 동작한다.
+
+- `POST /api/user-tags/items` — body `{subjectType: "TRACK"|"ALBUM", spotifyId, memo?, userTagIds?: number[], newUserTags?: [{name, visibility?: "PUBLIC"|"PRIVATE"}]}`. `userTagIds`·`newUserTags` 중 하나 이상 필수, memo 최대 500자. 필요 시 Catalog import 후 저장한다. `newUserTags` 이름이 이미 내 태그면 그 태그를 재사용하고 visibility는 바꾸지 않는다(신규 기본 PUBLIC). memo 미전달/null이면 기존 메모 유지, 값이면 교체, `""`이면 삭제. `response`: `{savedCatalogId, memo, userTags: [{userTagId, name, visibility, result: "CREATED"|"ALREADY_SAVED"}]}`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND`, `SPOTIFY_EXCEPTION`(503).
+- `GET /api/users/me/user-tags?subjectType=&spotifyId=` — 두 query는 선택이며 함께 전달한다. `response.userTags[]`: `{userTagId, name, visibility, itemCount, saved}`(비공개 포함, 최근 생성 순). 대상 전달 시 `saved`는 boolean이고 `response.savedCatalog`는 `{savedCatalogId, memo}` 또는 null(저장 전·Catalog 미존재). 대상 미전달 시 `saved`·`savedCatalog`는 null. import하지 않는다. 하나만 전달하면 `INVALID_SAVED_CATALOG_SUBJECT`(400).
+- `PATCH /api/user-tags/{userTagId}` — body `{name?, visibility?}` 중 하나 이상. `response`: `{userTagId, name, visibility}`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_NAME_DUPLICATED`(409).
+- `PATCH /api/saved-catalogs/{savedCatalogId}` — body `{memo}`. null 또는 `""`이면 메모 삭제. 메모는 카탈로그 단위라 이 카탈로그가 담긴 모든 태그에 같은 메모가 보인다. `response`: `{savedCatalogId, memo}`. 오류: `SAVED_CATALOG_NOT_FOUND`(404), `SAVED_CATALOG_ACCESS_DENIED`(403).
+- `DELETE /api/user-tags/{userTagId}/items/{savedCatalogId}` — 해당 태그에서만 제거. 마지막 태그였다면 저장 카탈로그와 메모도 삭제된다. 빈 `ApiResult`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_ITEM_NOT_FOUND`(404).
+- 카탈로그별 공개 컬렉션 목록·컬렉션 상세는 COLLECTION-002, 태그 삭제·댓글·좋아요 이전은 COLLECTION-003에서 추가된다.
 
 ## 현재 React 대조와 미확정 사항
 
