@@ -153,6 +153,10 @@ ERA
 
 사용자가 게시글에 직접 추가하는 자유 태그.
 
+> 전환 중 (ADR-039, 2026-12-02): User Tag는 공개/비공개를 가진 사용자 소유 카탈로그 컬렉션으로 바뀌고, 글 작성은 카탈로그를 여러 태그에 저장하는 동작으로 대체되며, 메모는 사용자당 카탈로그마다 하나다. 댓글·좋아요 대상은 태그다. 실행 단계는 `progress.md`의 커스텀 태그 컬렉션 로드맵(COLLECTION-001~005)을 따른다. 각 마일스톤 구현 시 이 명세의 §7·§8·§9·§21을 해당 범위만큼 갱신한다.
+>
+> COLLECTION-001 (2026-12-03 구현, 사용자 검증 대기): `user_tag.visibility`, `saved_catalog`, `user_tag_item`과 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API를 추가했다(§8, §21 "UserTag 컬렉션"). 기존 Board 작성·조회는 그대로 공존하며 Board 작성으로 생기는 UserTag는 PUBLIC 기본값을 받는다. 공개 조회의 visibility 반영은 COLLECTION-002다.
+
 System Tag와 User Tag는 같은 테이블에 섞지 않는다.
 
 ---
@@ -441,6 +445,7 @@ user_tag
 - user_tag_id
 - user_id
 - name
+- visibility      PUBLIC | PRIVATE, NOT NULL, 기본 PUBLIC (COLLECTION-001)
 - created_at
 - updated_at
 ```
@@ -453,6 +458,55 @@ FK(user_id → users.user_id)
 UNIQUE(user_id, name)
 INDEX(name, user_id)
 ```
+
+### SavedCatalog / UserTagItem (COLLECTION-001, ADR-039)
+
+UserTag는 사용자 소유 컬렉션이고, 사용자가 저장한 카탈로그(`saved_catalog`)를 `user_tag_item`으로 담는다. 메모는 태그별이 아니라 (사용자, 카탈로그) 단위로 하나다.
+
+```text
+saved_catalog
+
+- saved_catalog_id
+- user_id          NOT NULL
+- subject_type     TRACK | ALBUM, NOT NULL
+- subject_id       NOT NULL, 대상 Catalog 내부 PK (track_id 또는 album_id와 같은 값)
+- track_id         nullable
+- album_id         nullable
+- memo             nullable, 최대 500자
+- created_at
+- updated_at
+
+user_tag_item
+
+- user_tag_item_id
+- user_tag_id      NOT NULL
+- saved_catalog_id NOT NULL
+- created_at
+```
+
+제약:
+
+```text
+FK(saved_catalog.user_id → users.user_id)
+FK(saved_catalog.track_id → track.track_id)
+FK(saved_catalog.album_id → album.album_id)
+CHECK(saved_catalog: subject_type과 정확히 하나의 FK가 일치하고 subject_id = 그 FK)
+UNIQUE(saved_catalog.user_id, subject_type, subject_id)
+INDEX(saved_catalog.subject_type, subject_id)
+
+FK(user_tag_item.user_tag_id → user_tag.user_tag_id)
+FK(user_tag_item.saved_catalog_id → saved_catalog.saved_catalog_id)
+UNIQUE(user_tag_item.user_tag_id, saved_catalog_id)
+INDEX(user_tag_item.saved_catalog_id, user_tag_id)
+INDEX(user_tag_item.user_tag_id, created_at)
+```
+
+- 중복 판정은 NOT NULL 키 `(user_id, subject_type, subject_id)`로 한다. nullable FK composite unique는 Oracle과 H2 MySQL 모드의 NULL 처리가 달라 쓰지 않는다.
+- 태그 소유자 = 저장 카탈로그 소유자. `UserTagItemEntity.of`에서 검증한다.
+- 메모 빈 문자열은 null로 저장하고 그 외 입력은 변형하지 않는다.
+- 저장 카탈로그가 마지막 태그에서 제거되면 같은 트랜잭션에서 메모와 함께 삭제한다. 태그에 담기지 않은 저장 카탈로그는 두지 않는다.
+- 같은 카탈로그가 공개·비공개 태그에 함께 담기면 메모는 공개 태그 조회(COLLECTION-002)에서 노출된다.
+- 모든 관계는 단방향 LAZY ManyToOne이며 UserTag·SavedCatalog에 역방향 컬렉션을 두지 않는다.
 
 `UserTag`는 전역 공유 taxonomy가 아니라 사용자별 플레이리스트형 개인 태그다.
 
@@ -770,12 +824,20 @@ external_tag_observation
 
 raw tag는 매칭 실패 여부와 관계없이 저장한다.
 
+앨범·트랙의 확정 `systemTags[]`는 연결된 표준 태그의 MBID가 있으면
+`genreGraphNodeId=musicbrainz:genre:<MBID>`를 반환한다. MBID가 없으면 null이다.
+앨범 상속 및 저장 결과 조회에도 같은 규칙을 적용한다. 원본 `previewTags[]`는 이름과 출처만 제공한다.
+장르 시드와 클라이언트 지도 JSON은 같은 graphVersion으로 배포한다.
+시드의 정규화 이름이 다른 태그의 승인된 별칭이면 적재를 중단하고 해당 이름을 보고한다.
+
 ### 13.5 Matching
 
 TAG-BOOTSTRAP-001/ADR-010 적용: 최초 import는 Album/Track 입력을 합쳐 approved alias와
 ACTIVE canonical `tag.normalized_name`을 bulk 조회한다. alias가 ambiguous이면 fallback하지
 않는다. 두 경로에서 매칭되지 않은 MusicBrainz 명시적 genre, Discogs 명시적 genre/style,
-Last.fm community tag는 ACTIVE `UNCLASSIFIED` Tag로 생성하고 해당 subject에 APPROVED Assertion을 만든다.
+Last.fm community tag는 ACTIVE Tag로 생성하고 해당 subject에 APPROVED Assertion을 만든다.
+ADR-033에 따라 신규 태그는 명시적 genre면 `GENRE`, 명시적 style이면 `STYLE`, community tag만 있거나
+같은 생성 요청에 genre와 style이 함께 있으면 `UNCLASSIFIED`로 저장한다. 기존 매칭 태그의 타입은 유지한다.
 아래 alias-only 흐름은
 범용 Observation 처리와 기존 재매칭 경로에 해당한다.
 
@@ -841,9 +903,9 @@ subject_tag_resolved
 `tagDisplayStatus(CONFIRMED | PREVIEW | EMPTY)`를 제공한다. visible resolved가 없을 때
 `NEW` Observation만 중복 제거해 최대 5개 preview로 표시한다. preview는 검증 전 외부
 표현이며 Tag ID/score가 없다. HIDDEN-only 결과는 raw preview로 우회 노출하지 않는다.
-정상 계산 후 resolved 0건이면 Track 완료 marker를 기록하며, transient provider 실패는
-완료로 기록하지 않는다.
-활성 외부 제공자가 0개이면 수집 결과가 없으므로 빈 결과 완료 marker를 기록하지 않는다.
+Track 직접 수집과 Album 수집은 각각 대상·제공자별로 완료를 기록한다(ADR-036).
+SUCCESS, EMPTY, NOT_FOUND는 재사용하고 FAILED, TIMEOUT은 다음 import에서 재시도한다.
+활성 제공자가 없으면 상태를 생성하지 않고 저장된 결과를 반환한다.
 
 ```text
 Track
@@ -1060,7 +1122,11 @@ UNIQUE(track.spotify_id)
 ```text
 UNIQUE(user_tag.user_id, user_tag.name)
 UNIQUE(board_user_tag.board_id, board_user_tag.user_tag_id)
+UNIQUE(saved_catalog.user_id, saved_catalog.subject_type, saved_catalog.subject_id)
+UNIQUE(user_tag_item.user_tag_id, user_tag_item.saved_catalog_id)
 ```
+
+컬렉션 쓰기(저장·태그 수정·메모 수정·태그에서 제거)는 `ActiveUserWriteGuard`의 사용자 행 잠금으로 같은 사용자 요청을 직렬화하고, 위 unique는 최종 방어선이다. 같은 (태그, 저장 카탈로그) 재요청은 오류 없이 `ALREADY_SAVED`로 응답한다.
 
 전역 `UNIQUE(user_tag.name)`를 사용하지 않는다. 같은 name이라도 owner가 다르면 서로 다른 UserTag row가 정상 데이터다.
 
@@ -1114,7 +1180,7 @@ User → WITHDRAWN
 Board → DELETED
 Like → physical delete 가능
 Notification → 일정 기간 보관 후 삭제 가능
-System Tag → DEPRECATED / MERGED 우선
+System Tag → DEPRECATED 우선
 ```
 
 ---
@@ -1305,10 +1371,8 @@ resolved System Tag를 계산한다. Album import는 Track을 생성하지 않�
 `TRACK`이면 `track`만, `ALBUM`이면 `album`만 값이 있다. Album 응답은 Catalog
 Album과 `systemTags`, `previewTags`, `tagDisplayStatus`를 포함한다. 기존
 `POST /api/tracks/import` 계약은 유지하되 deprecated로 표시한다. 새 클라이언트는
-`POST /api/catalog/import`를 사용한다. 빈 Album tag 계산도 완료 marker로
-기록하여 반복 요청에서 외부 provider를 재호출하지 않는다.
-활성 외부 제공자가 0개인 경우는 성공적인 빈 수집으로 취급하지 않아 Album 완료 marker를
-기록하지 않는다.
+`POST /api/catalog/import`를 사용한다. Album의 빈 결과도 제공자별로 재사용한다. 같은 Album에 속한 Track의 import와
+Album 자체의 import는 동일한 Album 수집 상태와 저장된 근거를 공유한다(ADR-036).
 
 ### Track/Album 상세 화면의 태그 분리 조회
 
@@ -1322,12 +1386,10 @@ GET /api/catalog/albums/{spotifyAlbumId}/tags
 visible resolved System Tag를, Album 요청은 ALBUM subject의 visible resolved System Tag를
 읽는다. Track의 Album 상속과 HIDDEN 제외는 기존 Resolver/조회 정책을 따른다. 확정 결과가
 없을 때만 검증 전 raw preview를 최대 5개 표시하며, 둘 다 없으면 빈 배열과 `EMPTY`를
-반환한다. `systemTags` item은 `tagId`, `name`, `score`, `previewTags` item은 `name`,
+반환한다. `systemTags` item은 `tagId`, `name`, `score`, `tagType`, `origin`, `previewTags` item은 `name`,
 `source`다. `tagDisplayStatus`는 `CONFIRMED | PREVIEW | EMPTY`다.
 
-상세 화면은 먼저 `POST /api/catalog/import`에 `subjectType=TRACK|ALBUM`과 Spotify
-`spotifyId`를 보내 Catalog 저장, 외부 근거 수집 및 Resolver 계산을 트리거한다. 부분
-provider 실패 시에도 성공한 결과를 유지하는 기존 선택 서비스 정책을 따른다. 그 다음
+Track 상세에서는 동기 import POST와 저장된 Album 태그 GET을 독립적으로 호출할 수 있다. Album GET은 상세 메타데이터의 Spotify Album ID를 사용한다. GET 및 import 응답에서 tagType은 저장된 TagType이고 origin은 TRACK 또는 ALBUM이다. Track의 Album 상속 결과는 ALBUM으로 표시한다. 표시 가능한 Track 직접 장르가 오면 먼저 표시한 Album 참고값을 교체한다.
 태그 GET은 저장된 resolved/preview 결과만 조회하며 외부 HTTP, DB write, Resolver
 계산을 수행하지 않는다. import 전 해당 Catalog Track/Album이 없으면 기존
 `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND` 오류를 반환한다(현재 HTTP 200,
@@ -1470,6 +1532,52 @@ GET /api/user-tags/search?q={keyword}
 
 - 인증 사용자의 개인 UserTag만 검색한다.
 - `(현재 user_id, name)` exact match 범위에서 조회하며 다른 사용자의 UserTag ID를 반환하지 않는다.
+
+### UserTag 컬렉션 (COLLECTION-001)
+
+모든 API는 USER 인증 필요. 오류는 기존 `CustomException` 정책대로 HTTP 200, `success=false`, `response.exceptionCode`/`response.status`로 표현하고, 요청 validation 실패만 HTTP 400이다.
+
+```http
+POST /api/user-tags/items
+```
+
+- body: `{subjectType: TRACK|ALBUM, spotifyId, memo?, userTagIds?: [Long], newUserTags?: [{name, visibility?}]}`. `userTagIds`와 `newUserTags` 중 하나 이상 필수. memo 최대 500자.
+- Track/Album selection(필요 시 import·enrichment)을 트랜잭션 밖에서 먼저 수행하고, 실패하면 DB 쓰기 없이 오류를 반환한다.
+- `newUserTags`는 ADR-003 exact-name find-or-create. 기존 내 태그면 재사용하고 visibility를 바꾸지 않는다. 신규 기본값 PUBLIC.
+- 저장 카탈로그가 없으면 만들고 있으면 재사용한다. `memo`가 null/미전달이면 기존 메모 유지, 값이 있으면 교체, 빈 문자열이면 삭제.
+- 응답: `{savedCatalogId, memo, userTags: [{userTagId, name, visibility, result: CREATED|ALREADY_SAVED}]}`. 순서는 `userTagIds` 다음 `newUserTags`, 같은 태그는 한 번.
+- 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403, 타인 태그), `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND`, `SPOTIFY_EXCEPTION`, 사용자 상태 오류.
+
+```http
+GET /api/users/me/user-tags?subjectType={TRACK|ALBUM}&spotifyId={spotifyId}
+```
+
+- 내 태그 전체(비공개 포함)와 `itemCount`를 `user_tag_id DESC`(최근 생성 순)로 반환한다.
+- `subjectType`+`spotifyId`(둘 다 선택, 함께 전달)가 오면 태그별 `saved`와 `savedCatalog{savedCatalogId, memo}`를 함께 반환한다. import하지 않으며 Catalog에 없거나 저장 전이면 `saved`는 모두 false, `savedCatalog`는 null. 대상 미전달 시 `saved`는 null.
+- 하나만 전달하면 `INVALID_SAVED_CATALOG_SUBJECT`(400).
+- SELECT 수는 태그·항목 수와 무관하다(대상 없음 1회, 대상 있음 최대 4회).
+
+```http
+PATCH /api/user-tags/{userTagId}
+```
+
+- body `{name?, visibility?}` 중 하나 이상. 이름은 변형하지 않는다.
+- 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_NAME_DUPLICATED`(409, 내 다른 태그와 같은 이름).
+
+```http
+PATCH /api/saved-catalogs/{savedCatalogId}
+```
+
+- body `{memo}`. null 또는 빈 문자열이면 메모 삭제. 이 카탈로그가 담긴 모든 태그에서 같은 메모가 보인다.
+- 오류: `SAVED_CATALOG_NOT_FOUND`(404), `SAVED_CATALOG_ACCESS_DENIED`(403).
+
+```http
+DELETE /api/user-tags/{userTagId}/items/{savedCatalogId}
+```
+
+- 해당 태그에서만 제거한다. 마지막 태그였다면 저장 카탈로그와 메모도 삭제한다.
+- 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_ITEM_NOT_FOUND`(404).
+- 태그 삭제 API는 댓글·좋아요 정책과 함께 COLLECTION-003에서 정한다.
 
 ### UserTag 기준 공개 Board 조회
 

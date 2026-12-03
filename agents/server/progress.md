@@ -2,11 +2,30 @@
 
 - 2026-10-30: SPOTIFY-SDK-REMOVAL-001 완료 처리. 직접 HTTP·토큰 캐시·제한 재시도, SDK 제거, 검색/상세/import adapter와 fixture 테스트, ADR-023을 반영했다. 사용자가 `./gradlew test`, `./gradlew check`, `./scripts/verify.sh` 모두 완료했다고 확인했으며, 이를 검증 근거로 완료 처리했다.
 
-## 현재 진행: 태그 재계산 및 MusicBrainz 장르 그래프 수집 Plan Human Review (2026-11-10)
+## 커스텀 태그 컬렉션 로드맵 (2026-12-02)
 
-- [TAG-CALCULATION-MIGRATION-001](plans/active/TAG-CALCULATION-MIGRATION-001.md): 사용자 요청으로 태그 계산 파이프라인 재설계와 기존 Track/Album 결과의 점진적 재계산 초안을 active에 작성했다. 현재는 Human Review 중이며 구현·DDL 변경은 착수하지 않았다. Server Spec의 장르·스타일·씬·국가·시대를 포괄하는 System Tag 정의를 유지하고 [ADR-030](decisions/ADR-030-controlled-genre-vocabulary-and-track-album-fallback.md)의 장르 표시, [ADR-032](decisions/ADR-032-independent-detail-and-synchronous-tag-import.md)의 metadata/태그 독립 호출, [ADR-033](decisions/ADR-033-explicit-provider-tag-type-bootstrap.md)의 명시적 provider 타입 초기화를 기준으로 삼는다. ADR-031의 비동기 worker 설계는 대체됐다.
+Tag·Board 기획을 핀터레스트형으로 변경한다. 커스텀 태그(UserTag)가 공개/비공개 컬렉션이 되고, 글 작성은 카탈로그를 여러 태그에 저장하는 동작으로 바뀌고, 메모는 카탈로그마다 하나다. 댓글·좋아요는 태그에 단다. 결정은 [ADR-039](decisions/ADR-039-user-tag-collection.md)에 기록했다. 개발 DB는 재생성하고 기존 Board 데이터는 이관하지 않는다.
 
-- [MUSICBRAINZ-GENRE-GRAPH-001](plans/active/MUSICBRAINZ-GENRE-GRAPH-001.md): 사용자가 MusicBrainz 전체 장르 목록 `https://musicbrainz.org/genres`와 상세 관계를 HTML 스크래핑해 DB에 저장할 별도 Plan을 요청했다. 현재는 Human Review 초안이며 수집 코드·DDL·전체 수집은 미착수다. 첫 범위는 외부 장르/유형별 관계의 원본 그래프 저장이고, 내부 System Tag 매핑·`tag_parent` 승인·시각화는 후속 결정이다. 태그 재계산 Plan의 선행 조건이 아니다.
+| 순서 | Plan | 상태 | 완료 목표 |
+| --- | --- | --- | --- |
+| 1 | [COLLECTION-001](plans/active/COLLECTION-001.md) | active (구현 완료, 사용자 검증 대기) | 태그 visibility, `saved_catalog`(카탈로그별 메모)와 `user_tag_item`(태그 연결), 다중 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API (Track/Album) |
+| 2 | COLLECTION-002 | 예정 | 카탈로그별 공개 컬렉션 목록·건수, 컬렉션 상세, 태그명 공개 조회의 visibility 반영 |
+| 3 | COLLECTION-003 | 예정 | Comment·Like·Notification 대상을 태그로 이전, 좋아요 정렬·마이페이지 목록, 태그 삭제 정책 |
+| 4 | COLLECTION-004 | 예정 | Board·BoardUserTag API/Entity/테이블 제거, File `board_id` 처리 |
+| 5 | COLLECTION-005 | 예정 | Artist Catalog 선택 경로와 항목 subject `ARTIST` |
+
+- 2026-12-02: COLLECTION-001 Human Review 승인 및 active 저장. ADR-039 작성. production code 변경 없음.
+- 2026-12-03: 사용자 정정으로 메모 단위를 태그별에서 카탈로그별로 변경. COLLECTION-001·ADR-039 수정. production code 변경 없음.
+- 2026-12-03: COLLECTION-001 구현. `user_tag.visibility`, `saved_catalog`, `user_tag_item` Entity/DDL, `UserTagItemCommandService`·`UserTagItemTransactionalWriter`·`UserTagQueryService`, `UserTagApi`/`UserTagController` 5개 API, 오류 코드 6개, 단위·JPA·WebMvc 테스트, `server_spec.md`·`api-contract.md`·`migrations/COLLECTION-001.md`를 반영했다. `./gradlew test`, `./gradlew check`, `./scripts/verify.sh`는 사용자 실행 대기다. 검증 통과 후 Plan을 completed로 이동한다.
+
+## 현재 진행: 태그 수집 상태 통합 (2026-11-24)
+
+- [TAG-COLLECTION-001](plans/active/TAG-COLLECTION-001.md) 승인. 기존 태그 계산 마이그레이션 초안을 대체하고 대상·제공자별 수집 재사용과 부분 실패 재시도로 범위를 한정했다. Track/Album 근거를 모두 유지한다. 테스트·호환성·성능 비교는 사용자 실행 대기다.
+
+- MusicBrainz 장르 그래프: 001 완료. 002는 2026-11-13 사용자 확인으로 공식 덤프 기반 전체 JSON·Oracle INSERT 파일 확보 후 completed 이동했다. graphVersion `5c2684b8-f38e-4c56-a3a1-a56d2a79814a`, 노드 2,222개·관계 3,538개. SQL의 실제 DB 적용·Oracle 호환성·전체 test/check/verify 결과는 미확인이고 completed 문서에 한계를 기록했다. HTML 수집은 브라우저 검증 페이지로 중단되어 공식 덤프 경로를 사용했다. 003은 2026-11-24 사용자 완료 처리 요청으로 completed에 종료 기록을 보관했다. 계획의 구현·수용 기준·검증 통과를 의미하지 않으며, 관리자 화면은 후속 클라이언트 작업이다.
+  - [MUSICBRAINZ-GENRE-GRAPH-001](plans/completed/MUSICBRAINZ-GENRE-GRAPH-001.md): HTML 수집·정규화 완료 기록.
+  - [MUSICBRAINZ-GENRE-GRAPH-002](plans/completed/MUSICBRAINZ-GENRE-GRAPH-002.md): 전체 JSON·INSERT 파일 산출 및 사용자 확인으로 종료. 실행·적용 검증의 미확인 항목은 완료 기록에 명시.
+  - [MUSICBRAINZ-GENRE-GRAPH-003](plans/completed/MUSICBRAINZ-GENRE-GRAPH-003.md): 사용자 요청으로 종료한 공개 그래프 조회·관리자 생성 API 계획. 기록상 구현 미착수이며 사용자 검증 결과는 미확인이다. [ADR-035](decisions/ADR-035-admin-genre-graph-overlay.md)는 초안 상태를 유지하며, 향후 구현은 별도 계획과 Human Review가 필요하다.
 
 - 2026-11-09 사용자 요청으로 이전 active Plan 네 개를 모두 `plans/completed/`에 종료 기록으로 옮겼다. 사용자 실행 검증이나 수용 기준 통과로 간주하지 않으며, 각 문서의 Closure Record에 미확인 항목을 남겼다.
 

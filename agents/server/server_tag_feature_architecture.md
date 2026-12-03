@@ -437,10 +437,8 @@ tag
 
 - tag_id
 - name
-- slug
 - type
 - status
-- merged_into_tag_id
 - description
 - created_at
 - updated_at
@@ -462,14 +460,11 @@ TagStatus
 - ACTIVE
 - CANDIDATE
 - DEPRECATED
-- MERGED
 ```
 
 규칙:
 
-- `MERGED`이면 `merged_into_tag_id` 필수
 - `ACTIVE`가 최종 서비스 노출의 기본 대상
-- MERGED chain은 cycle 금지
 
 ---
 
@@ -941,13 +936,13 @@ MVP에서는 fuzzy matching을 자동 확정에 사용하지 않는다.
 ADR-010 적용: System Tag `tag.normalized_name`은 동일한 TagNameNormalizer로 산출하고
 전역 unique를 적용한다. 초기 Track import의 MusicBrainz 명시적 genre 및 Discogs
 명시적 genre/style은 approved alias와 ACTIVE canonical name이 모두 없을 때
-ACTIVE/UNCLASSIFIED Tag를 즉시 생성한다. alias가 여러 Tag에 매칭되거나 비활성 Tag의
-canonical name과 충돌하면 생성하지 않는다. Last.fm community tag는 기존 Tag와
-매칭될 때만 Assertion이 된다. Observation은 원래 `evidence_type`과 `confidence`를
+ADR-033에 따라 명시적 genre는 ACTIVE/GENRE, 명시적 style은 ACTIVE/STYLE로 생성한다.
+같은 생성 요청에서 두 분류가 충돌하면 UNCLASSIFIED로 생성한다. alias가 여러 Tag에 매칭되거나 비활성 Tag의
+canonical name과 충돌하면 생성하지 않는다. Observation은 원래 `evidence_type`과 `confidence`를
 보존하며, 기존 null metadata를 source만으로 추정하지 않는다. raw preview와 완료
 marker의 상세 정책은 ADR-010 및 TAG-BOOTSTRAP-001을 따른다.
 
-승인된 고도화 정책 ADR-027(현재 미구현): identity 검증을 통과한 Last.fm 상위 5개 community tag도
+ADR-027에 따라 identity 검증을 통과한 Last.fm 상위 5개 community tag도
 미매칭이면 같은 ACTIVE/UNCLASSIFIED System Tag 생성 경로를 사용한다. 내부 type과
 표시 태그 이름을 구분하고, Last.fm Track `0.65`/Album `0.60` confidence 및 Album
 상속 가중치 `0.85`를 유지한다. 기존 빈 결과의 일괄 재처리는 이번 변경 범위에서 제외한다.
@@ -1147,26 +1142,9 @@ Track explicit Ambient = 0.95
 
 ---
 
-# 22. Tag MERGED 처리
+# 22. 계산 대상 태그
 
-resolver 직전에 모든 `tag_id`는 canonical tag로 변환한다.
-
-예:
-
-```text
-IDM (MERGED)
-→ Intelligent Dance Music (ACTIVE)
-```
-
-Resolved에는 MERGED tag가 직접 노출되지 않는다.
-
-```text
-assertion.tag_id
-   ↓
-canonicalTagResolver
-   ↓
-ACTIVE canonical tag
-```
+Resolver는 승인된 근거가 가리키는 ACTIVE 태그 ID로 점수를 계산한다. 같은 이름의 다른 표기는 승인된 alias로 연결한다.
 
 ---
 
@@ -2789,10 +2767,8 @@ erDiagram
     TAG {
         bigint tag_id
         varchar name
-        varchar slug
         varchar type
         varchar status
-        bigint merged_into_tag_id
     }
 
     TAG_ALIAS {
@@ -2981,7 +2957,7 @@ Scheduler fallback
 Resolver 우선순위 (TRACK DIRECT > ADMIN > ALBUM INHERITED)
 Album → Track 상속 가중치 (0.85 계산)
 동일 tag 다중 assertion의 max(confidence) 정책
-MERGED tag canonical 변환
+ACTIVE 태그 선택
 MANUAL_FIXED / HIDDEN 보존
 Tag normalization (R&B, 2-Step 같은 punctuation 케이스)
 Hierarchy cycle 검증
