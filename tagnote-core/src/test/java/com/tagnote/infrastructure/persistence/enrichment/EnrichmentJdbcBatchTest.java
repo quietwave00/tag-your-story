@@ -102,7 +102,6 @@ class EnrichmentJdbcBatchTest {
     void 기존_MAX_ID보다_큰_안전한_block에서_첫_ID를_생성한다() {
         TagEntity tag = tagRepository.saveAndFlush(TagEntity.create(
                 "Existing ID Tag",
-                "existing-id-tag",
                 TagType.GENRE,
                 TagStatus.ACTIVE,
                 null
@@ -200,7 +199,6 @@ class EnrichmentJdbcBatchTest {
         for (int index = 1; index <= ROW_COUNT; index++) {
             tags.add(TagEntity.create(
                     "Tag " + index,
-                    "batch-tag-" + index,
                     TagType.GENRE,
                     TagStatus.ACTIVE,
                     null

@@ -7,17 +7,16 @@ import com.tagnote.domain.catalog.track.TrackEntity;
 import com.tagnote.domain.enrichment.assertion.TagAssertionEntity;
 import com.tagnote.domain.enrichment.subject.SubjectRef;
 import com.tagnote.domain.enrichment.subject.SubjectType;
-import com.tagnote.domain.resolution.CanonicalTagNode;
 import com.tagnote.domain.resolution.DirectTagEvidence;
 import com.tagnote.domain.resolution.ResolvedTagCandidate;
 import com.tagnote.domain.resolution.SubjectTagResolvedEntity;
 import com.tagnote.domain.resolution.TagResolver;
 import com.tagnote.domain.taxonomy.tag.TagEntity;
+import com.tagnote.domain.taxonomy.tag.TagStatus;
 import com.tagnote.infrastructure.persistence.catalog.AlbumJpaRepository;
 import com.tagnote.infrastructure.persistence.catalog.TrackJpaRepository;
 import com.tagnote.infrastructure.persistence.enrichment.TagAssertionJpaRepository;
 import com.tagnote.infrastructure.persistence.resolution.SubjectTagResolvedJpaRepository;
-import com.tagnote.infrastructure.persistence.taxonomy.TagJpaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -42,7 +41,6 @@ public class TagResolutionWriteService {
     private final TrackJpaRepository trackRepository;
     private final AlbumJpaRepository albumRepository;
     private final TagAssertionJpaRepository assertionRepository;
-    private final TagJpaRepository tagRepository;
     private final SubjectTagResolvedJpaRepository resolvedRepository;
     private final TagResolver tagResolver;
     private final TagInheritanceService inheritanceService;
@@ -79,17 +77,15 @@ public class TagResolutionWriteService {
     private List<ResolvedTagResult> resolveWithinTransaction(ResolutionSubject context) {
         SubjectRef subject = context.subject();
         List<TagAssertionEntity> assertions = loadAssertionsForResolution(context);
-        List<TagEntity> taxonomyEntities = tagRepository.findAllWithMergeTarget();
-        Map<Long, TagEntity> tagsById = taxonomyEntities.stream()
-                .collect(Collectors.toMap(TagEntity::getTagId, Function.identity()));
-        Map<Long, CanonicalTagNode> taxonomy = taxonomyEntities.stream()
-                .map(this::toCanonicalNode)
-                .collect(Collectors.toMap(CanonicalTagNode::tagId, Function.identity()));
+        Map<Long, TagEntity> activeTags = assertions.stream()
+                .map(TagAssertionEntity::getTag)
+                .filter(tag -> tag.getStatus() == TagStatus.ACTIVE)
+                .collect(Collectors.toMap(TagEntity::getTagId, Function.identity(), (first, ignored) -> first));
         List<DirectTagEvidence> evidence = assertions.stream()
                 .map(this::toEvidence)
                 .toList();
         List<ResolvedTagCandidate> candidates = tagResolver.resolve(
-                evidence, taxonomy, properties.getMinimumScore()
+                evidence, activeTags.keySet(), properties.getMinimumScore()
         );
 
         List<SubjectTagResolvedEntity> existing = resolvedRepository.findAllBySubjectWithTag(
@@ -97,7 +93,7 @@ public class TagResolutionWriteService {
         );
         LocalDateTime resolvedAt = LocalDateTime.now();
         List<SubjectTagResolvedEntity> current = synchronize(
-                subject, candidates, existing, tagsById, resolvedAt
+                subject, candidates, existing, activeTags, resolvedAt
         );
         resolvedRepository.flush();
 
@@ -219,11 +215,6 @@ public class TagResolutionWriteService {
         );
     }
 
-    private CanonicalTagNode toCanonicalNode(TagEntity tag) {
-        Long targetId = tag.getMergedIntoTag() == null ? null : tag.getMergedIntoTag().getTagId();
-        return new CanonicalTagNode(tag.getTagId(), tag.getStatus(), targetId);
-    }
-
     private ResolvedTagResult toResult(SubjectTagResolvedEntity row) {
         return new ResolvedTagResult(
                 row.getTag().getTagId(),
@@ -231,7 +222,9 @@ public class TagResolutionWriteService {
                 row.getScore(),
                 row.getStatus(),
                 row.getResolutionReason(),
-                row.getLastResolvedAt()
+                row.getLastResolvedAt(),
+                row.getTag().getType(),
+                row.getTag().getMbid()
         );
     }
 }

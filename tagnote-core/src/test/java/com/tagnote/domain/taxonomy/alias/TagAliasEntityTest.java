@@ -42,7 +42,7 @@ class TagAliasEntityTest {
     }
 
     private TagAliasEntity pendingAlias(String rawAlias) {
-        TagEntity tag = TagEntity.create("IDM", "idm", TagType.GENRE, TagStatus.ACTIVE, null);
+        TagEntity tag = TagEntity.create("IDM", TagType.GENRE, TagStatus.ACTIVE, null);
         return TagAliasEntity.create(
                 tag,
                 rawAlias,

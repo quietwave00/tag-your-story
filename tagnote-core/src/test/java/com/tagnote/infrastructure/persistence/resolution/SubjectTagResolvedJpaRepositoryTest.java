@@ -14,7 +14,6 @@ import com.tagnote.domain.enrichment.assertion.EvidenceType;
 import com.tagnote.domain.enrichment.assertion.TagAssertionEntity;
 import com.tagnote.domain.enrichment.subject.SubjectRef;
 import com.tagnote.domain.enrichment.subject.SubjectType;
-import com.tagnote.domain.resolution.CanonicalTagService;
 import com.tagnote.domain.resolution.ResolutionReason;
 import com.tagnote.domain.resolution.ResolvedStatus;
 import com.tagnote.domain.resolution.SubjectTagResolvedEntity;
@@ -52,7 +51,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         TagResolutionWriteService.class,
         TagInheritanceService.class,
         HibernateResolutionConflictTranslator.class,
-        CanonicalTagService.class,
         TagResolver.class,
         TagResolutionProperties.class
 })
@@ -335,32 +333,17 @@ class SubjectTagResolvedJpaRepositoryTest {
     }
 
     @Test
-    void MERGED는_최종_ACTIVE로_저장하고_cycle이면_기존_projection도_변경하지_않는다() {
-        TagEntity canonical = activeTag("canonical");
-        TagEntity merged = activeTag("merged");
-        merged.mergeInto(canonical);
-        tagRepository.saveAndFlush(merged);
+    void 비활성_태그는_재계산하면_자동_projection에서_제외한다() {
+        TagEntity tag = activeTag("canonical");
         assertionRepository.saveAndFlush(assertion(
-                merged, AssertionSource.MUSICBRAINZ, 0.8, AssertionStatus.APPROVED
+                tag, AssertionSource.MUSICBRAINZ, 0.8, AssertionStatus.APPROVED
         ));
+        assertThat(resolutionService.resolve(SubjectRef.track(track))).hasSize(1);
 
-        assertThat(resolutionService.resolve(SubjectRef.track(track)))
-                .extracting(result -> result.tagId())
-                .containsExactly(canonical.getTagId());
-
-        TagEntity cycleA = activeTag("cycle-a");
-        TagEntity cycleB = activeTag("cycle-b");
-        cycleA.mergeInto(cycleB);
-        cycleB.mergeInto(cycleA);
-        tagRepository.saveAllAndFlush(List.of(cycleA, cycleB));
-        assertionRepository.saveAndFlush(assertion(
-                cycleA, AssertionSource.ADMIN, 0.9, AssertionStatus.APPROVED
-        ));
-
-        assertThatThrownBy(() -> resolutionService.resolve(SubjectRef.track(track)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("cycle");
-        assertThat(resolvedRepository.count()).isEqualTo(1);
+        tag.changeStatus(TagStatus.DEPRECATED);
+        tagRepository.saveAndFlush(tag);
+        assertThat(resolutionService.resolve(SubjectRef.track(track))).isEmpty();
+        assertThat(resolvedRepository.count()).isZero();
     }
 
     @Test
@@ -422,9 +405,9 @@ class SubjectTagResolvedJpaRepositoryTest {
                 .executeUpdate()).isInstanceOf(PersistenceException.class);
     }
 
-    private TagEntity activeTag(String slug) {
+    private TagEntity activeTag(String name) {
         return tagRepository.saveAndFlush(TagEntity.create(
-                slug, slug, TagType.GENRE, TagStatus.ACTIVE, null
+                name, TagType.GENRE, TagStatus.ACTIVE, null
         ));
     }
 

@@ -79,7 +79,7 @@ class ObservationProcessingConcurrencyTest {
         ));
         trackId = track.getTrackId();
         TagEntity tag = tagRepository.saveAndFlush(TagEntity.create(
-                "Ambient", "ambient-concurrent", TagType.GENRE, TagStatus.ACTIVE, null
+                "Ambient", TagType.GENRE, TagStatus.ACTIVE, null
         ));
         aliasRepository.saveAndFlush(TagAliasEntity.create(
                 tag,

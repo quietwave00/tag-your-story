@@ -14,6 +14,7 @@ public class ExternalEnrichmentProperties {
 
     private int executorSize = 3;
     private long totalFirstLoadBudgetMs = 3000;
+    private long collectionLeaseMarginMs = 10000;
     private final MusicBrainz musicbrainz = new MusicBrainz();
     private final Discogs discogs = new Discogs();
     private final LastFm lastfm = new LastFm();
@@ -24,11 +25,16 @@ public class ExternalEnrichmentProperties {
     void validate() {
         requirePositive(executorSize, "Executor size");
         requirePositive(totalFirstLoadBudgetMs, "Total first-load budget");
+        requirePositive(collectionLeaseMarginMs, "Collection lease margin");
         musicbrainz.validate();
         discogs.validate();
         lastfm.validate();
         matching.validate();
         evidenceConfidence.validate();
+    }
+
+    public long collectionLeaseMs() {
+        return totalFirstLoadBudgetMs + collectionLeaseMarginMs;
     }
 
     @Getter
@@ -53,10 +59,12 @@ public class ExternalEnrichmentProperties {
     public static class MusicBrainz extends HttpProvider {
         private long minimumRequestIntervalMs = 1000;
         private long completionSafetyMarginMs = 250;
+        private int executorSize = 2;
         private String userAgent;
 
         private void validate() {
             validateBase("MusicBrainz");
+            requirePositive(executorSize, "MusicBrainz executor size");
             requirePositive(minimumRequestIntervalMs, "MusicBrainz minimum request interval");
             requirePositive(completionSafetyMarginMs, "MusicBrainz completion safety margin");
             if (isEnabled()) {

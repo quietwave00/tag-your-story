@@ -133,8 +133,8 @@ class TagInheritanceServiceTest {
         return track;
     }
 
-    private TagEntity activeTag(long id, String slug) {
-        TagEntity tag = TagEntity.create(slug, slug, TagType.GENRE, TagStatus.ACTIVE, null);
+    private TagEntity activeTag(long id, String name) {
+        TagEntity tag = TagEntity.create(name, TagType.GENRE, TagStatus.ACTIVE, null);
         ReflectionTestUtils.setField(tag, "tagId", id);
         return tag;
     }

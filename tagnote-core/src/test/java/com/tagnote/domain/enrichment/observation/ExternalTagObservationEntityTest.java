@@ -84,6 +84,6 @@ class ExternalTagObservationEntityTest {
     }
 
     private TagEntity tag() {
-        return TagEntity.create("Ambient", "ambient", TagType.GENRE, TagStatus.ACTIVE, null);
+        return TagEntity.create("Ambient", TagType.GENRE, TagStatus.ACTIVE, null);
     }
 }

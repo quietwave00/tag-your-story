@@ -1,5 +1,8 @@
 package com.tagnote.api.domain.tracks;
 
+import com.tagnote.domain.enrichment.subject.SubjectType;
+import com.tagnote.domain.taxonomy.tag.TagType;
+
 import com.tagnote.api.support.WebMvcMethodSecurityTestConfig;
 import com.tagnote.application.catalog.detail.model.SystemTagDetail;
 import com.tagnote.application.catalog.detail.model.PreviewTagDetail;
@@ -68,7 +71,7 @@ class TrackControllerTest {
                         240_000,
                         List.of(trackArtist),
                         album
-                ), List.of(new SystemTagDetail(11L, "Ambient", 0.9)))
+                ), List.of(new SystemTagDetail(11L, "Ambient", 0.9, TagType.GENRE, SubjectType.TRACK, null)))
         );
 
         mockMvc.perform(post("/api/tracks/import")

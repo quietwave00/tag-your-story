@@ -12,7 +12,6 @@ import com.tagnote.domain.enrichment.assertion.EvidenceType;
 import com.tagnote.domain.enrichment.assertion.TagAssertionEntity;
 import com.tagnote.domain.enrichment.subject.SubjectRef;
 import com.tagnote.domain.enrichment.subject.SubjectType;
-import com.tagnote.domain.resolution.CanonicalTagService;
 import com.tagnote.domain.resolution.TagResolver;
 import com.tagnote.domain.taxonomy.tag.TagEntity;
 import com.tagnote.domain.taxonomy.tag.TagStatus;
@@ -50,7 +49,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         TagResolutionWriteService.class,
         TagInheritanceService.class,
         HibernateResolutionConflictTranslator.class,
-        CanonicalTagService.class,
         TagResolver.class,
         TagResolutionProperties.class
 })
@@ -83,7 +81,7 @@ class TagInheritanceConcurrencyTest {
         ));
         trackId = track.getTrackId();
         TagEntity tag = tagRepository.saveAndFlush(TagEntity.create(
-                "Ambient", "inheritance-concurrent-ambient", TagType.GENRE, TagStatus.ACTIVE, null
+                "Ambient", TagType.GENRE, TagStatus.ACTIVE, null
         ));
         assertionRepository.saveAndFlush(TagAssertionEntity.createApproved(
                 SubjectRef.album(album),

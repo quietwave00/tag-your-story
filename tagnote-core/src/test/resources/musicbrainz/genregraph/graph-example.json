@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "graphVersion": "00000000-0000-0000-0000-000000000003",
+  "listingSnapshotId": "00000000-0000-0000-0000-000000000004",
+  "collectedAt": "2026-11-12T00:00:00Z",
+  "scope": "SAMPLE",
+  "completeness": "PARTIAL",
+  "interrupted": false,
+  "nodes": [
+    {
+      "id": "musicbrainz:genre:00000000-0000-0000-0000-000000000001",
+      "name": "house",
+      "source": "MUSICBRAINZ",
+      "externalId": "00000000-0000-0000-0000-000000000001",
+      "url": "https://musicbrainz.org/genre/00000000-0000-0000-0000-000000000001",
+      "status": "SUCCESS",
+      "collectedAt": "2026-11-12T00:00:00Z",
+      "diagnostics": []
+    },
+    {
+      "id": "musicbrainz:genre:00000000-0000-0000-0000-000000000002",
+      "name": "deep house",
+      "source": "MUSICBRAINZ",
+      "externalId": "00000000-0000-0000-0000-000000000002",
+      "url": "https://musicbrainz.org/genre/00000000-0000-0000-0000-000000000002",
+      "status": "SUCCESS",
+      "collectedAt": "2026-11-12T00:00:00Z",
+      "diagnostics": []
+    }
+  ],
+  "edges": [
+    {
+      "source": "musicbrainz:genre:00000000-0000-0000-0000-000000000001",
+      "target": "musicbrainz:genre:00000000-0000-0000-0000-000000000002",
+      "type": "SUBGENRE",
+      "evidence": [
+        {
+          "pageId": "musicbrainz:genre:00000000-0000-0000-0000-000000000001",
+          "pageUrl": "https://musicbrainz.org/genre/00000000-0000-0000-0000-000000000001",
+          "rawLabel": "subgenres",
+          "collectedAt": "2026-11-12T00:00:00Z"
+        },
+        {
+          "pageId": "musicbrainz:genre:00000000-0000-0000-0000-000000000002",
+          "pageUrl": "https://musicbrainz.org/genre/00000000-0000-0000-0000-000000000002",
+          "rawLabel": "subgenre of",
+          "collectedAt": "2026-11-12T00:00:00Z"
+        }
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "validation": {
+    "nodeCount": 2,
+    "edgeCounts": {
+      "SUBGENRE": 1,
+      "INFLUENCES": 0,
+      "FUSION": 0
+    },
+    "evidenceCount": 2,
+    "collapsedRelations": 1,
+    "unconfirmed": [],
+    "failed": [],
+    "selfReferences": [],
+    "multipleParents": {},
+    "cycles": {
+      "SUBGENRE": [],
+      "INFLUENCES": [],
+      "FUSION": []
+    },
+    "reciprocalMissing": [],
+    "directionMismatch": []
+  }
+}

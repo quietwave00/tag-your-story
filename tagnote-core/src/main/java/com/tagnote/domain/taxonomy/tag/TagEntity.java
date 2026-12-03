@@ -6,13 +6,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
@@ -26,8 +23,8 @@ import java.util.Objects;
 @Table(
         name = "tag",
         uniqueConstraints = {
-                @UniqueConstraint(name = "uk_tag_slug", columnNames = "slug"),
-                @UniqueConstraint(name = "uk_tag_normalized_name", columnNames = "normalized_name")
+                @UniqueConstraint(name = "uk_tag_normalized_name", columnNames = "normalized_name"),
+                @UniqueConstraint(name = "uk_tag_mbid", columnNames = "mbid")
         },
         indexes = {
                 @Index(name = "idx_tag_type_status", columnList = "type, status"),
@@ -47,8 +44,8 @@ public class TagEntity extends BaseTime {
     @Column(name = "normalized_name", nullable = false)
     private String normalizedName;
 
-    @Column(nullable = false)
-    private String slug;
+    @Column(length = 36)
+    private String mbid;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -58,44 +55,23 @@ public class TagEntity extends BaseTime {
     @Column(nullable = false)
     private TagStatus status;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "merged_into_tag_id")
-    private TagEntity mergedIntoTag;
-
     private String description;
 
-    private TagEntity(String name, String slug, TagType type, TagStatus status, String description) {
-        if (status == TagStatus.MERGED) {
-            throw new IllegalArgumentException("Merged tag requires a merge target");
-        }
+    private TagEntity(String name, TagType type, TagStatus status, String description) {
         this.name = requireText(name, "Tag name");
         this.normalizedName = new TagNameNormalizer().normalize(name).value();
-        this.slug = requireText(slug, "Tag slug");
         this.type = Objects.requireNonNull(type, "Tag type must not be null");
         this.status = Objects.requireNonNull(status, "Tag status must not be null");
         this.description = description;
     }
 
-    public static TagEntity create(String name, String slug, TagType type, TagStatus status, String description) {
-        return new TagEntity(name, slug, type, status, description);
+    public static TagEntity create(String name, TagType type, TagStatus status, String description) {
+        return new TagEntity(name, type, status, description);
     }
 
     public void changeStatus(TagStatus status) {
         Objects.requireNonNull(status, "Tag status must not be null");
-        if (status == TagStatus.MERGED) {
-            throw new IllegalArgumentException("Use mergeInto to merge a tag");
-        }
         this.status = status;
-        this.mergedIntoTag = null;
-    }
-
-    public void mergeInto(TagEntity target) {
-        Objects.requireNonNull(target, "Merge target must not be null");
-        if (this == target || (tagId != null && tagId.equals(target.tagId))) {
-            throw new IllegalArgumentException("Tag cannot be merged into itself");
-        }
-        this.status = TagStatus.MERGED;
-        this.mergedIntoTag = target;
     }
 
     private static String requireText(String value, String fieldName) {

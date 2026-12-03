@@ -1,6 +1,5 @@
 package com.tagnote.domain.resolution;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -9,29 +8,27 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Component
-@RequiredArgsConstructor
 public class TagResolver {
-
-    private final CanonicalTagService canonicalTagService;
 
     public List<ResolvedTagCandidate> resolve(
             Collection<DirectTagEvidence> evidence,
-            Map<Long, CanonicalTagNode> taxonomy,
+            Set<Long> activeTagIds,
             double minimumScore
     ) {
         Objects.requireNonNull(evidence, "Direct evidence must not be null");
-        Objects.requireNonNull(taxonomy, "Taxonomy must not be null");
+        Objects.requireNonNull(activeTagIds, "Active tag IDs must not be null");
         requireMinimumScore(minimumScore);
 
         Map<Long, EvidenceAccumulator> evidenceByCanonicalTag = new LinkedHashMap<>();
         for (DirectTagEvidence item : evidence) {
             Objects.requireNonNull(item, "Direct evidence must not contain null");
-            canonicalTagService.findActiveCanonicalTag(item.tagId(), taxonomy)
-                    .ifPresent(canonicalTagId -> evidenceByCanonicalTag
-                            .computeIfAbsent(canonicalTagId, ignored -> new EvidenceAccumulator())
-                            .add(item));
+            if (activeTagIds.contains(item.tagId())) {
+                evidenceByCanonicalTag.computeIfAbsent(item.tagId(), ignored -> new EvidenceAccumulator())
+                        .add(item);
+            }
         }
 
         return evidenceByCanonicalTag.entrySet().stream()

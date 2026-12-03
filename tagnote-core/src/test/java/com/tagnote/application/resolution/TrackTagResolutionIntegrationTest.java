@@ -9,7 +9,6 @@ import com.tagnote.domain.enrichment.assertion.EvidenceType;
 import com.tagnote.domain.enrichment.assertion.TagAssertionEntity;
 import com.tagnote.domain.enrichment.subject.SubjectRef;
 import com.tagnote.domain.enrichment.subject.SubjectType;
-import com.tagnote.domain.resolution.CanonicalTagService;
 import com.tagnote.domain.resolution.ResolutionReason;
 import com.tagnote.domain.resolution.TagResolver;
 import com.tagnote.domain.taxonomy.tag.TagEntity;
@@ -42,7 +41,6 @@ import static org.assertj.core.data.Offset.offset;
         TagResolutionWriteService.class,
         TagInheritanceService.class,
         HibernateResolutionConflictTranslator.class,
-        CanonicalTagService.class,
         TagResolver.class,
         TagResolutionProperties.class
 })
@@ -147,9 +145,9 @@ class TrackTagResolutionIntegrationTest {
                 });
     }
 
-    private TagEntity activeTag(String slug) {
+    private TagEntity activeTag(String name) {
         return tagRepository.saveAndFlush(TagEntity.create(
-                slug, slug, TagType.GENRE, TagStatus.ACTIVE, null
+                name, TagType.GENRE, TagStatus.ACTIVE, null
         ));
     }
 }

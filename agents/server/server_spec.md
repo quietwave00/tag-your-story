@@ -155,7 +155,7 @@ ERA
 
 > 전환 중 (ADR-039, 2026-12-02): User Tag는 공개/비공개를 가진 사용자 소유 카탈로그 컬렉션으로 바뀌고, 글 작성은 카탈로그를 여러 태그에 저장하는 동작으로 대체되며, 메모는 사용자당 카탈로그마다 하나다. 댓글·좋아요 대상은 태그다. 실행 단계는 `progress.md`의 커스텀 태그 컬렉션 로드맵(COLLECTION-001~005)을 따른다. 각 마일스톤 구현 시 이 명세의 §7·§8·§9·§21을 해당 범위만큼 갱신한다.
 >
-> COLLECTION-001 (2026-12-03 구현, 사용자 검증 대기): `user_tag.visibility`, `saved_catalog`, `user_tag_item`과 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API를 추가했다(§8, §21 "UserTag 컬렉션"). 기존 Board 작성·조회는 그대로 공존하며 Board 작성으로 생기는 UserTag는 PUBLIC 기본값을 받는다. 공개 조회의 visibility 반영은 COLLECTION-002다.
+> COLLECTION-001 (2026-12-03 완료): `user_tag.visibility`, `saved_catalog`, `user_tag_item`과 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API를 추가했다(§8, §21 "UserTag 컬렉션"). 기존 Board 작성·조회는 그대로 공존하며 Board 작성으로 생기는 UserTag는 PUBLIC 기본값을 받는다. 공개 조회의 visibility 반영은 COLLECTION-002다.
 
 System Tag와 User Tag는 같은 테이블에 섞지 않는다.
 

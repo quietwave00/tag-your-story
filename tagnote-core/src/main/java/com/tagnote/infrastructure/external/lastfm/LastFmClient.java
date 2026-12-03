@@ -8,6 +8,7 @@ import com.tagnote.application.enrichment.diagnostics.EnrichmentDiagnostics;
 import com.tagnote.application.enrichment.exception.ExternalProviderException;
 import com.tagnote.application.enrichment.matching.model.LastFmCatalogData.Tag;
 import com.tagnote.application.enrichment.matching.model.LastFmCatalogData.TopTags;
+import com.tagnote.application.enrichment.model.EnrichmentDeadline;
 import com.tagnote.application.enrichment.model.ProviderEnrichmentStatus;
 import com.tagnote.application.enrichment.port.LastFmCatalogClient;
 import com.tagnote.infrastructure.external.enrichment.ExternalHttpFailureTranslator;
@@ -52,6 +53,7 @@ public class LastFmClient implements LastFmCatalogClient {
             String titleParameter
     ) {
         Response response;
+        EnrichmentDeadline.requireActive("Last.fm");
         try {
             response = restClient.get()
                     .uri(uri -> {

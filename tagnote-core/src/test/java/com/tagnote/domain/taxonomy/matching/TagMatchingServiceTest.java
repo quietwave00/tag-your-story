@@ -75,8 +75,8 @@ class TagMatchingServiceTest {
         assertThat(result.getMatchedTag()).containsSame(tag);
     }
 
-    private TagEntity tag(String slug) {
-        return TagEntity.create(slug, slug, TagType.GENRE, TagStatus.ACTIVE, null);
+    private TagEntity tag(String name) {
+        return TagEntity.create(name, TagType.GENRE, TagStatus.ACTIVE, null);
     }
 
     private TagAliasEntity alias(TagEntity tag, String rawAlias, AliasStatus status) {

@@ -13,12 +13,12 @@ import com.tagnote.application.enrichment.model.ProviderEnrichmentStatus;
 import com.tagnote.application.enrichment.port.ExternalTagProvider;
 import com.tagnote.domain.enrichment.assertion.EvidenceType;
 import com.tagnote.domain.enrichment.observation.ExternalTagSource;
-import com.tagnote.application.enrichment.port.AlbumProviderEvidenceRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -114,6 +114,42 @@ class ExternalEnrichmentCollectorTest {
     }
 
     @Test
+    void MusicBrainz_대기는_전용_executor에서_실행되어_다른_provider의_공유_executor를_점유하지_않는다() {
+        ExecutorService shared = Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "shared-1"));
+        ExecutorService musicBrainz = Executors.newSingleThreadExecutor(
+                runnable -> new Thread(runnable, "musicbrainz-1"));
+        CountDownLatch lastFmFinished = new CountDownLatch(1);
+        List<String> threads = new CopyOnWriteArrayList<>();
+        // MusicBrainz is submitted first (source order) and waits until Last.fm has finished. On a shared
+        // single thread Last.fm would never start and both branches would time out.
+        ExternalTagProvider waiting = provider(ExternalTagSource.MUSICBRAINZ, source -> {
+            threads.add(Thread.currentThread().getName());
+            await(lastFmFinished);
+            return ProviderEnrichmentResult.withoutData(source, ProviderEnrichmentStatus.EMPTY);
+        });
+        ExternalTagProvider lastFm = provider(ExternalTagSource.LASTFM, source -> {
+            threads.add(Thread.currentThread().getName());
+            lastFmFinished.countDown();
+            return ProviderEnrichmentResult.withoutData(source, ProviderEnrichmentStatus.EMPTY);
+        });
+        ExternalEnrichmentProperties properties = new ExternalEnrichmentProperties();
+        properties.setTotalFirstLoadBudgetMs(1000);
+        try {
+            com.tagnote.application.enrichment.model.ExternalEnrichmentCollection collected =
+                    new ExternalEnrichmentCollector(List.of(waiting, lastFm), shared, musicBrainz, properties)
+                            .collect(importedTrack());
+
+            assertThat(collected.providerResults())
+                    .extracting(ProviderEnrichmentResult::status)
+                    .containsExactly(ProviderEnrichmentStatus.EMPTY, ProviderEnrichmentStatus.EMPTY);
+            assertThat(threads).containsExactlyInAnyOrder("musicbrainz-1", "shared-1");
+        } finally {
+            shared.shutdownNow();
+            musicBrainz.shutdownNow();
+        }
+    }
+
+    @Test
     void programmer_error는_provider_실패로_숨기지_않고_전파한다() {
         ExternalTagProvider broken = provider(ExternalTagSource.MUSICBRAINZ, source -> {
             throw new IllegalStateException("fixture programming error");
@@ -124,114 +160,10 @@ class ExternalEnrichmentCollectorTest {
                 .hasMessage("fixture programming error");
     }
 
-    @Test
-    void 완료된_Album_branch는_재사용하지만_Track_직접근거는_매번_조회한다() {
-        AlbumProviderEvidenceRepository store = mock(AlbumProviderEvidenceRepository.class);
-        ExternalTagProvider provider = mock(ExternalTagProvider.class);
-        when(provider.source()).thenReturn(ExternalTagSource.LASTFM);
-        when(provider.collectTrackDirect(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any())).thenReturn(ProviderEnrichmentResult.completed(
-                ExternalTagSource.LASTFM, new CollectedExternalTags(List.of(), List.of(input(ExternalTagSource.LASTFM))),
-                CatalogExternalIdentityMatch.none()));
-        when(store.acquire(org.mockito.ArgumentMatchers.eq(2L),
-                org.mockito.ArgumentMatchers.eq(ExternalTagSource.LASTFM),
-                org.mockito.ArgumentMatchers.any())).thenReturn(new AlbumProviderEvidenceRepository.Claim(
-                ProviderEnrichmentStatus.SUCCESS, List.of(input(ExternalTagSource.LASTFM)), null, true));
-        ExternalEnrichmentCollector collector = new ExternalEnrichmentCollector(List.of(provider), executor,
-                new ExternalEnrichmentProperties(), store);
-
-        com.tagnote.application.enrichment.model.ExternalEnrichmentCollection first = collector.collect(importedTrack());
-        com.tagnote.application.enrichment.model.ExternalEnrichmentCollection second = collector.collect(importedTrack());
-
-        assertThat(first.tags().albumInputs()).hasSize(1);
-        assertThat(second.tags().trackInputs()).hasSize(1);
-        verify(provider, org.mockito.Mockito.times(2)).collectTrackDirect(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        verify(provider, never()).collectAlbumFromTrack(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-    }
-
-    @Test
-    void 첫_Track은_직접근거와_Album근거를_각각_조회하고_완료전까지_lease를_보존한다() {
-        AlbumProviderEvidenceRepository store = mock(AlbumProviderEvidenceRepository.class);
-        ExternalTagProvider provider = mock(ExternalTagProvider.class);
-        when(provider.source()).thenReturn(ExternalTagSource.LASTFM);
-        when(store.acquire(org.mockito.ArgumentMatchers.eq(2L),
-                org.mockito.ArgumentMatchers.eq(ExternalTagSource.LASTFM),
-                org.mockito.ArgumentMatchers.any())).thenReturn(new AlbumProviderEvidenceRepository.Claim(
-                null, List.of(), "leader-token", false));
-        when(provider.collectTrackDirect(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(ProviderEnrichmentResult.completed(ExternalTagSource.LASTFM,
-                        new CollectedExternalTags(List.of(), List.of(input(ExternalTagSource.LASTFM))),
-                        CatalogExternalIdentityMatch.none()));
-        when(provider.collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(ProviderEnrichmentResult.completed(ExternalTagSource.LASTFM,
-                        new CollectedExternalTags(List.of(input(ExternalTagSource.LASTFM)), List.of()),
-                        CatalogExternalIdentityMatch.none()));
-        ExternalEnrichmentCollector collector = new ExternalEnrichmentCollector(List.of(provider), executor,
-                new ExternalEnrichmentProperties(), store);
-
-        com.tagnote.application.enrichment.model.ExternalEnrichmentCollection result = collector.collect(importedTrack());
-
-        assertThat(result.tags().trackInputs()).hasSize(1);
-        assertThat(result.tags().albumInputs()).hasSize(1);
-        assertThat(result.albumEvidence()).singleElement().satisfies(evidence -> {
-            assertThat(evidence.requiresCompletion()).isTrue();
-            assertThat(evidence.leaseToken()).isEqualTo("leader-token");
-        });
-        verify(provider).collectTrackDirect(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        verify(provider).collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        verify(store, never()).complete(org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList());
-    }
-
-    @Test
-    void Album_branch_실패는_다른_provider의_근거를_버리지_않는다() {
-        AlbumProviderEvidenceRepository store = mock(AlbumProviderEvidenceRepository.class);
-        ExternalTagProvider failed = mock(ExternalTagProvider.class);
-        ExternalTagProvider succeeded = mock(ExternalTagProvider.class);
-        when(failed.source()).thenReturn(ExternalTagSource.DISCOGS);
-        when(succeeded.source()).thenReturn(ExternalTagSource.LASTFM);
-        when(store.acquire(org.mockito.ArgumentMatchers.eq(2L),
-                org.mockito.ArgumentMatchers.eq(ExternalTagSource.DISCOGS),
-                org.mockito.ArgumentMatchers.any())).thenReturn(new AlbumProviderEvidenceRepository.Claim(
-                null, List.of(), "discogs-token", false));
-        when(store.acquire(org.mockito.ArgumentMatchers.eq(2L),
-                org.mockito.ArgumentMatchers.eq(ExternalTagSource.LASTFM),
-                org.mockito.ArgumentMatchers.any())).thenReturn(new AlbumProviderEvidenceRepository.Claim(
-                null, List.of(), "lastfm-token", false));
-        when(failed.collectTrackDirect(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(ProviderEnrichmentResult.withoutData(ExternalTagSource.DISCOGS,
-                        ProviderEnrichmentStatus.EMPTY));
-        when(succeeded.collectTrackDirect(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(ProviderEnrichmentResult.withoutData(ExternalTagSource.LASTFM,
-                        ProviderEnrichmentStatus.EMPTY));
-        when(failed.collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenThrow(new ExternalProviderException(ProviderEnrichmentStatus.FAILED, "fixture failure"));
-        when(succeeded.collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(ProviderEnrichmentResult.completed(ExternalTagSource.LASTFM,
-                        new CollectedExternalTags(List.of(input(ExternalTagSource.LASTFM)), List.of()),
-                        CatalogExternalIdentityMatch.none()));
-        ExternalEnrichmentCollector collector = new ExternalEnrichmentCollector(List.of(failed, succeeded), executor,
-                new ExternalEnrichmentProperties(), store);
-
-        com.tagnote.application.enrichment.model.ExternalEnrichmentCollection result = collector.collect(importedTrack());
-
-        assertThat(result.tags().albumInputs()).singleElement()
-                .extracting(ExternalTagInput::source).isEqualTo(ExternalTagSource.LASTFM);
-        assertThat(result.providerResults()).extracting(ProviderEnrichmentResult::status)
-                .containsExactly(ProviderEnrichmentStatus.FAILED, ProviderEnrichmentStatus.SUCCESS);
-        verify(store).release(2L, ExternalTagSource.DISCOGS, "discogs-token", ProviderEnrichmentStatus.FAILED);
-        collector.completeAlbumEvidence(2L, result, result.tags().albumInputs());
-        verify(store).complete(2L, ExternalTagSource.LASTFM, "lastfm-token", ProviderEnrichmentStatus.SUCCESS,
-                result.tags().albumInputs());
-    }
-
     private ExternalEnrichmentCollector collector(List<ExternalTagProvider> providers, long budgetMs) {
         ExternalEnrichmentProperties properties = new ExternalEnrichmentProperties();
         properties.setTotalFirstLoadBudgetMs(budgetMs);
-        return new ExternalEnrichmentCollector(providers, executor, properties);
+        return new ExternalEnrichmentCollector(providers, executor, executor, properties);
     }
 
     private ExternalTagProvider provider(

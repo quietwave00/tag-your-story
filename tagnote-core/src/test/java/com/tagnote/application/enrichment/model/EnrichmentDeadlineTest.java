@@ -1,8 +1,11 @@
 package com.tagnote.application.enrichment.model;
 
+import com.tagnote.application.enrichment.exception.ExternalProviderException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class EnrichmentDeadlineTest {
 
@@ -12,6 +15,30 @@ class EnrichmentDeadlineTest {
 
         assertThat(deadline.remainingMillis()).isZero();
         assertThat(deadline.hasTimeFor(0)).isFalse();
+    }
+
+    @Test
+    void 연결된_예산이_만료되면_외부요청_시작을_timeout으로_거부한다() {
+        try (EnrichmentDeadline.Binding ignored = EnrichmentDeadline.expired().bind()) {
+            assertThatThrownBy(() -> EnrichmentDeadline.requireActive("Last.fm"))
+                    .isInstanceOfSatisfying(ExternalProviderException.class, failure ->
+                            assertThat(failure.getStatus()).isEqualTo(ProviderEnrichmentStatus.TIMEOUT));
+        }
+    }
+
+    @Test
+    void 예산이_연결되지_않았거나_남아있으면_외부요청을_허용하고_연결해제후_이전상태로_복원한다() {
+        assertThatCode(() -> EnrichmentDeadline.requireActive("Discogs")).doesNotThrowAnyException();
+        EnrichmentDeadline outer = EnrichmentDeadline.afterMillis(60_000);
+
+        try (EnrichmentDeadline.Binding ignoredOuter = outer.bind()) {
+            try (EnrichmentDeadline.Binding ignoredInner = EnrichmentDeadline.expired().bind()) {
+                assertThat(EnrichmentDeadline.current().orElseThrow()).isNotSameAs(outer);
+            }
+            assertThat(EnrichmentDeadline.current()).containsSame(outer);
+            assertThatCode(() -> EnrichmentDeadline.requireActive("Discogs")).doesNotThrowAnyException();
+        }
+        assertThat(EnrichmentDeadline.current()).isEmpty();
     }
 
     @Test

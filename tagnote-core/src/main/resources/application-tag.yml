@@ -8,12 +8,14 @@ tag:
       file: "D:/p/tag-your-story/logs/enrichment-diagnostics-tobe.jsonl"
     executor-size: 3
     total-first-load-budget-ms: 12000
+    collection-lease-margin-ms: 10000
     musicbrainz:
       enabled: ${MUSICBRAINZ_ENABLED:false}
       base-url: https://musicbrainz.org/ws/2
       connect-timeout-ms: 2000
       read-timeout-ms: 5000
       minimum-request-interval-ms: 1100
+      executor-size: 2
       completion-safety-margin-ms: 250
       user-agent: ${MUSICBRAINZ_USER_AGENT:}
     discogs:

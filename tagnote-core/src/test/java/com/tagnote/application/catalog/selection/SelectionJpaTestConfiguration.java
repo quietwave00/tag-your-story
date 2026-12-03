@@ -7,7 +7,6 @@ import com.tagnote.domain.catalog.track.TrackArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import com.tagnote.domain.enrichment.assertion.TagAssertionEntity;
 import com.tagnote.domain.enrichment.observation.ExternalTagObservationEntity;
-import com.tagnote.domain.enrichment.observation.TrackTagCompletionEntity;
 import com.tagnote.domain.resolution.SubjectTagResolvedEntity;
 import com.tagnote.domain.taxonomy.alias.TagAliasEntity;
 import com.tagnote.domain.taxonomy.tag.TagEntity;
@@ -42,7 +41,6 @@ import java.util.Locale;
         TagEntity.class,
         TagAliasEntity.class,
         ExternalTagObservationEntity.class,
-        TrackTagCompletionEntity.class,
         TagAssertionEntity.class,
         SubjectTagResolvedEntity.class
 })

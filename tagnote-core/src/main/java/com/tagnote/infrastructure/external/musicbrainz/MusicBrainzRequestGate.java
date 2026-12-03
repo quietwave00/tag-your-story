@@ -2,10 +2,13 @@ package com.tagnote.infrastructure.external.musicbrainz;
 
 import com.tagnote.application.enrichment.config.ExternalEnrichmentProperties;
 import com.tagnote.application.enrichment.exception.ExternalProviderException;
+import com.tagnote.application.enrichment.model.EnrichmentDeadline;
 import com.tagnote.application.enrichment.model.ProviderEnrichmentStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+
+import java.util.concurrent.TimeUnit;
 
 @Component
 @ConditionalOnProperty(prefix = "tag.enrichment.musicbrainz", name = "enabled", havingValue = "true")
@@ -20,12 +23,19 @@ public class MusicBrainzRequestGate {
     }
 
     public synchronized void awaitPermission() {
+        EnrichmentDeadline.requireActive("MusicBrainz");
         long previousStartedAt = lastStartedAtNanos;
         long now = System.nanoTime();
 
         if (previousStartedAt != Long.MIN_VALUE) {
             long remaining = minimumIntervalNanos - (now - previousStartedAt);
             if (remaining > 0) {
+                long waitMs = TimeUnit.NANOSECONDS.toMillis(remaining) + 1;
+                if (EnrichmentDeadline.current().filter(deadline -> !deadline.hasTimeFor(waitMs)).isPresent()) {
+                    // The slot is not consumed, so the next caller is not delayed by a request that never starts.
+                    throw new ExternalProviderException(ProviderEnrichmentStatus.TIMEOUT,
+                            "MusicBrainz request gate wait exceeds the remaining first-load budget");
+                }
                 try {
                     long millis = remaining / 1_000_000L;
                     int nanos = (int) (remaining % 1_000_000L);

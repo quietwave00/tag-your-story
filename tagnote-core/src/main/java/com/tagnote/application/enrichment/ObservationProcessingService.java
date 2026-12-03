@@ -97,7 +97,7 @@ public class ObservationProcessingService {
         return processPersisted(SubjectRef.track(requiredTrack.getCatalogTrackId()), inputs, matches);
     }
 
-    private ObservationProcessingResult processPersisted(
+    public ObservationProcessingResult processPersisted(
             SubjectRef subject, List<ExternalTagInput> inputs, Map<String, TagMatchResult> matches
     ) {
         List<ExternalTagInput> stableInputs = validateAndCopy(inputs);

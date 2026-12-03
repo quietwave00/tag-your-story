@@ -106,15 +106,13 @@ create table tag
     updated_at         datetime(6)  not null,
     name               varchar(255) not null,
     normalized_name    varchar(255) not null,
-    slug               varchar(255) not null,
     type               varchar(255) not null,
     status             varchar(255) not null,
-    merged_into_tag_id bigint,
+    mbid               varchar(36),
     description        varchar(255),
 
-    constraint uk_tag_slug unique (slug),
+    constraint uk_tag_mbid unique (mbid),
     constraint uk_tag_normalized_name unique (normalized_name),
-    foreign key (merged_into_tag_id) references tag (tag_id),
     index idx_tag_type_status (type, status),
     index idx_tag_name (name)
 ) ENGINE = InnoDB;
@@ -134,38 +132,6 @@ create table tag_alias
 ) ENGINE = InnoDB;
 
 create sequence external_tag_observation_seq start with 1 increment by 50;
-
-create table track_tag_completion
-(
-    track_id bigint not null,
-    completed_at datetime(6) not null,
-    constraint pk_track_tag_completion primary key (track_id),
-    foreign key (track_id) references track (track_id)
-) ENGINE = InnoDB;
-
-create table album_tag_completion
-(
-    album_id bigint not null,
-    completed_at datetime(6) not null,
-    constraint pk_album_tag_completion primary key (album_id),
-    foreign key (album_id) references album (album_id)
-) ENGINE = InnoDB;
-
-create table album_provider_evidence
-(
-    album_id bigint not null,
-    source varchar(32) not null,
-    status varchar(32) not null,
-    raw_tags clob,
-    lease_token varchar(36),
-    lease_until datetime(6),
-    completed_at datetime(6),
-    constraint pk_album_provider_evidence primary key (album_id, source),
-    constraint fk_album_provider_evidence_album foreign key (album_id) references album (album_id),
-    constraint ck_album_provider_evidence_status check
-        (status in ('IN_PROGRESS', 'SUCCESS', 'EMPTY', 'NOT_FOUND', 'FAILED', 'TIMEOUT')),
-    index idx_album_provider_evidence_lease (status, lease_until)
-) ENGINE = InnoDB;
 
 create table external_tag_observation
 (
@@ -277,12 +243,50 @@ create table user_tag
     user_tag_id    bigint auto_increment primary key,
     user_id        bigint       not null,
     name           varchar(255) character set utf8mb4 collate utf8mb4_bin not null,
+    visibility     varchar(10)  default 'PUBLIC' not null,
     created_at     datetime(6)  not null,
     updated_at     datetime(6)  not null,
 
     constraint uk_user_tag_owner_name unique (user_id, name),
     foreign key (user_id) references users (user_id),
     index idx_user_tag_name_owner (name, user_id)
+) ENGINE = InnoDB;
+
+create table saved_catalog
+(
+    saved_catalog_id bigint auto_increment primary key,
+    user_id          bigint       not null,
+    subject_type     varchar(10)  not null,
+    subject_id       bigint       not null,
+    track_id         bigint,
+    album_id         bigint,
+    memo             varchar(500),
+    created_at       datetime(6)  not null,
+    updated_at       datetime(6)  not null,
+
+    constraint uk_saved_catalog_owner_subject unique (user_id, subject_type, subject_id),
+    constraint fk_saved_catalog_user foreign key (user_id) references users (user_id),
+    constraint fk_saved_catalog_track foreign key (track_id) references track (track_id),
+    constraint fk_saved_catalog_album foreign key (album_id) references album (album_id),
+    constraint ck_saved_catalog_subject check (
+        (subject_type = 'TRACK' and track_id is not null and album_id is null and subject_id = track_id)
+        or (subject_type = 'ALBUM' and album_id is not null and track_id is null and subject_id = album_id)
+    ),
+    index idx_saved_catalog_subject (subject_type, subject_id)
+) ENGINE = InnoDB;
+
+create table user_tag_item
+(
+    user_tag_item_id bigint auto_increment primary key,
+    user_tag_id      bigint      not null,
+    saved_catalog_id bigint      not null,
+    created_at       datetime(6) not null,
+
+    constraint uk_user_tag_item_tag_saved_catalog unique (user_tag_id, saved_catalog_id),
+    constraint fk_user_tag_item_user_tag foreign key (user_tag_id) references user_tag (user_tag_id),
+    constraint fk_user_tag_item_saved_catalog foreign key (saved_catalog_id) references saved_catalog (saved_catalog_id),
+    index idx_user_tag_item_saved_catalog_tag (saved_catalog_id, user_tag_id),
+    index idx_user_tag_item_tag_created (user_tag_id, created_at)
 ) ENGINE = InnoDB;
 
 create table board_user_tag

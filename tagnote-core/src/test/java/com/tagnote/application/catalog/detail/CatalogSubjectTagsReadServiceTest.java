@@ -1,5 +1,8 @@
 package com.tagnote.application.catalog.detail;
 
+import com.tagnote.domain.enrichment.subject.SubjectType;
+import com.tagnote.domain.taxonomy.tag.TagType;
+
 import com.tagnote.application.catalog.detail.model.PreviewTagDetail;
 import com.tagnote.application.catalog.detail.model.SubjectTags;
 import com.tagnote.application.catalog.detail.model.SystemTagDetail;
@@ -48,7 +51,7 @@ class CatalogSubjectTagsReadServiceTest {
         when(track.getTrackId()).thenReturn(10L);
         when(tracks.findBySpotifyId("track-1")).thenReturn(Optional.of(track));
         when(trackDetails.findResolvedTags(10L)).thenReturn(Optional.of(
-                List.of(new SystemTagDetail(11L, "Rock", 0.9))));
+                List.of(new SystemTagDetail(11L, "Rock", 0.9, TagType.GENRE, SubjectType.TRACK, null))));
 
         SubjectTags result = service.getTrackTags("track-1");
 

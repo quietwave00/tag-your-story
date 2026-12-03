@@ -2,6 +2,7 @@ package com.tagnote.infrastructure.external.discogs;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.tagnote.application.enrichment.config.ExternalEnrichmentProperties;
+import com.tagnote.application.enrichment.model.EnrichmentDeadline;
 import com.tagnote.application.enrichment.matching.model.DiscogsCatalogData.AlbumCandidate;
 import com.tagnote.application.enrichment.matching.model.DiscogsCatalogData.AlbumDetails;
 import com.tagnote.application.enrichment.matching.model.DiscogsCatalogData.AlbumSearchQuery;
@@ -46,6 +47,7 @@ public class DiscogsClient implements DiscogsCatalogClient {
     public AlbumDetails getAlbum(EntityType type, long id) {
         String path = type == EntityType.MASTER ? "/masters/{id}" : "/releases/{id}";
         DetailResponse response;
+        EnrichmentDeadline.requireActive("Discogs");
         try {
             response = restClient.get()
                     .uri(path, id)
@@ -74,6 +76,7 @@ public class DiscogsClient implements DiscogsCatalogClient {
             EntityType type
     ) {
         SearchResponse response;
+        EnrichmentDeadline.requireActive("Discogs");
         try {
             response = restClient.get()
                     .uri(uri -> {

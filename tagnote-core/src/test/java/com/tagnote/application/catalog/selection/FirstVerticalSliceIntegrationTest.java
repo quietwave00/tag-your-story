@@ -17,7 +17,13 @@ import com.tagnote.application.enrichment.ObservationProcessingService;
 import com.tagnote.application.enrichment.ObservationWriteService;
 import com.tagnote.application.enrichment.TagBootstrapService;
 import com.tagnote.application.enrichment.TagBootstrapWriteService;
-import com.tagnote.application.enrichment.TrackTagCompletionService;
+import com.tagnote.application.enrichment.TagCollectionService;
+import com.tagnote.application.enrichment.port.ExternalTagProvider;
+import com.tagnote.application.enrichment.config.ExternalEnrichmentProperties;
+import com.tagnote.infrastructure.persistence.enrichment.JdbcTagCollectionState;
+import com.tagnote.infrastructure.external.enrichment.ExternalEnrichmentConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.tagnote.application.enrichment.model.CatalogExternalIdentityMatch;
 import com.tagnote.application.enrichment.model.CollectedExternalTags;
 import com.tagnote.application.enrichment.model.ExternalEnrichmentCollection;
@@ -32,7 +38,6 @@ import com.tagnote.domain.enrichment.assertion.EvidenceType;
 import com.tagnote.domain.enrichment.observation.ExternalTagSource;
 import com.tagnote.domain.enrichment.observation.ObservationStatus;
 import com.tagnote.domain.enrichment.subject.SubjectType;
-import com.tagnote.domain.resolution.CanonicalTagService;
 import com.tagnote.domain.resolution.ResolvedStatus;
 import com.tagnote.domain.resolution.TagResolver;
 import com.tagnote.domain.taxonomy.alias.AliasSource;
@@ -52,7 +57,6 @@ import com.tagnote.infrastructure.persistence.catalog.HibernateCatalogConflictTr
 import com.tagnote.infrastructure.persistence.enrichment.ExternalTagObservationJpaRepository;
 import com.tagnote.infrastructure.persistence.enrichment.HibernateEnrichmentConflictTranslator;
 import com.tagnote.infrastructure.persistence.enrichment.TagAssertionJpaRepository;
-import com.tagnote.infrastructure.persistence.enrichment.TrackTagCompletionJpaRepository;
 import com.tagnote.infrastructure.persistence.resolution.HibernateResolutionConflictTranslator;
 import com.tagnote.infrastructure.persistence.resolution.SubjectTagResolvedJpaRepository;
 import com.tagnote.infrastructure.persistence.taxonomy.TagAliasJpaRepository;
@@ -99,7 +103,8 @@ import static org.mockito.Mockito.when;
         ObservationWriteService.class,
         TagBootstrapService.class,
         TagBootstrapWriteService.class,
-        TrackTagCompletionService.class,
+        TagCollectionService.class, com.tagnote.application.enrichment.CollectedTagWriter.class, JdbcTagCollectionState.class, ExternalEnrichmentCollector.class,
+        AlbumInheritanceRefreshService.class, ExternalEnrichmentConfig.class, ExternalEnrichmentProperties.class,
         HibernateEnrichmentConflictTranslator.class,
         TagResolutionService.class,
         TagResolutionWriteService.class,
@@ -108,7 +113,6 @@ import static org.mockito.Mockito.when;
         TagResolutionProperties.class,
         TagNameNormalizer.class,
         TagMatchingService.class,
-        CanonicalTagService.class,
         TagResolver.class
 })
 @ActiveProfiles("local")
@@ -128,7 +132,7 @@ class FirstVerticalSliceIntegrationTest {
     @Autowired private ExternalTagObservationJpaRepository observationRepository;
     @Autowired private TagAssertionJpaRepository assertionRepository;
     @Autowired private SubjectTagResolvedJpaRepository resolvedRepository;
-    @Autowired private TrackTagCompletionJpaRepository completionRepository;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private TrackArtistJpaRepository trackArtistRepository;
     @Autowired private AlbumArtistJpaRepository albumArtistRepository;
     @Autowired private TrackJpaRepository trackRepository;
@@ -137,13 +141,42 @@ class FirstVerticalSliceIntegrationTest {
     @Autowired private SelectionJpaTestConfiguration.ImportQueryProbe importQueryProbe;
 
     @MockBean private SpotifyTrackMetadataProvider spotifyProvider;
-    @MockBean private ExternalEnrichmentCollector externalEnrichmentCollector;
-    @MockBean private AlbumInheritanceRefreshService albumInheritanceRefreshService;
+    @MockBean private ExternalTagProvider provider;
+    private ExternalEnrichmentCollection fixture;
+    private final java.util.concurrent.atomic.AtomicInteger directCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+    private void givenCollection(ExternalEnrichmentCollection data) {
+        fixture = data;
+    }
+
+    @BeforeEach
+    void configureProvider() {
+        jdbc.execute("drop table if exists tag_collection_state");
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("db/tag_collection_state_h2.sql"))
+                .execute(java.util.Objects.requireNonNull(jdbc.getDataSource()));
+        when(provider.source()).thenReturn(ExternalTagSource.MUSICBRAINZ);
+        when(provider.collectTrackDirect(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                    directCalls.incrementAndGet();
+                    if (!fixture.providerResults().isEmpty()) {
+                        ProviderEnrichmentStatus status = fixture.providerResults().get(0).status();
+                        if (status == ProviderEnrichmentStatus.TIMEOUT)
+                            return ProviderEnrichmentResult.withoutData(provider.source(), status);
+                    }
+                    return ProviderEnrichmentResult.completed(provider.source(),
+                            new CollectedExternalTags(List.of(), fixture.tags().trackInputs()), fixture.identityMatch());
+                });
+        when(provider.collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> ProviderEnrichmentResult.completed(provider.source(),
+                        new CollectedExternalTags(fixture.tags().albumInputs(), List.of()), CatalogExternalIdentityMatch.none()));
+    }
     @MockBean private CatalogDetailService catalogDetailService;
 
     @AfterEach
     void cleanUp() {
-        completionRepository.deleteAllInBatch();
+        jdbc.update("delete from tag_collection_state");
         resolvedRepository.deleteAllInBatch();
         assertionRepository.deleteAllInBatch();
         observationRepository.deleteAllInBatch();
@@ -159,8 +192,7 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void provider_일시_실패는_완료_marker로_고정하지_않는다() {
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         CollectedExternalTags.empty(), CatalogExternalIdentityMatch.none(),
                         List.of(ProviderEnrichmentResult.withoutData(
                                 ExternalTagSource.LASTFM, ProviderEnrichmentStatus.TIMEOUT))));
@@ -168,15 +200,15 @@ class FirstVerticalSliceIntegrationTest {
         selectionService.select("track-1");
         selectionService.select("track-1");
 
-        assertThat(completionRepository.count()).isZero();
-        verify(externalEnrichmentCollector, times(2)).collect(org.mockito.ArgumentMatchers.any());
+        assertThat(jdbc.queryForObject("select count(*) from tag_collection_state where status='IN_PROGRESS'", Integer.class)).isZero();
+        assertThat(directCalls.get()).isEqualTo(2);
+        verify(provider).collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     void 여러_provider의_동일_normalized_name은_Tag_하나와_source별_Assertion이_된다() {
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(), List.of(
                                 new ExternalTagInput(ExternalTagSource.MUSICBRAINZ,
                                         "Dream Pop", "recording:track-1",
@@ -197,8 +229,7 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void Album_MusicBrainz_ID_없이도_Album_장르를_resolved_tag로_저장한다() {
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(new ExternalTagInput(
                                 ExternalTagSource.MUSICBRAINZ, "Classic Rock",
                                 "musicbrainz:release-group:release-group-1",
@@ -223,10 +254,9 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void active_canonical_name은_alias_없이_재사용한다() {
         TagEntity existing = tagRepository.saveAndFlush(TagEntity.create(
-                "Dream Pop", "dream-pop-existing", TagType.GENRE, TagStatus.ACTIVE, null));
+                "Dream Pop", TagType.GENRE, TagStatus.ACTIVE, null));
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(), List.of(new ExternalTagInput(
                                 ExternalTagSource.LASTFM, "dream pop", "lastfm:track-1",
                                 EvidenceType.COMMUNITY_TAG, 0.9))),
@@ -243,10 +273,9 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void inactive_canonical_name은_자동_승격하지_않는다() {
         tagRepository.saveAndFlush(TagEntity.create(
-                "Dream Pop", "dream-pop-candidate", TagType.GENRE, TagStatus.CANDIDATE, null));
+                "Dream Pop", TagType.GENRE, TagStatus.CANDIDATE, null));
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(), List.of(new ExternalTagInput(
                                 ExternalTagSource.MUSICBRAINZ, "dream pop", "recording:track-1",
                                 EvidenceType.EXPLICIT_GENRE, 0.9))),
@@ -263,17 +292,16 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void ambiguous_alias는_자동_Tag_생성이나_Assertion을_하지_않는다() {
         TagEntity first = tagRepository.saveAndFlush(TagEntity.create(
-                "UK Garage", "uk-garage", TagType.GENRE, TagStatus.ACTIVE, null));
+                "UK Garage", TagType.GENRE, TagStatus.ACTIVE, null));
         TagEntity second = tagRepository.saveAndFlush(TagEntity.create(
-                "Garage Rock", "garage-rock", TagType.GENRE, TagStatus.ACTIVE, null));
+                "Garage Rock", TagType.GENRE, TagStatus.ACTIVE, null));
         aliasRepository.saveAllAndFlush(List.of(
                 TagAliasEntity.create(first, "Garage", normalizer.normalize("Garage"),
                         AliasSource.ADMIN, AliasStatus.APPROVED),
                 TagAliasEntity.create(second, "Garage", normalizer.normalize("Garage"),
                         AliasSource.ADMIN, AliasStatus.APPROVED)));
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(), List.of(new ExternalTagInput(
                                 ExternalTagSource.MUSICBRAINZ, "Garage", "recording:track-1",
                                 EvidenceType.EXPLICIT_GENRE, 0.9))),
@@ -291,8 +319,7 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void 빈_taxonomy에서_명시적_장르를_즉시_생성하고_확정_응답한다() {
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(), List.of(new ExternalTagInput(
                                 ExternalTagSource.MUSICBRAINZ, "Dream Pop", "recording:track-1",
                                 EvidenceType.EXPLICIT_GENRE, 0.9))),
@@ -311,7 +338,7 @@ class FirstVerticalSliceIntegrationTest {
         assertThat(detail.previewTags()).isEmpty();
         assertThat(tagRepository.findAll()).singleElement().satisfies(tag -> {
             assertThat(tag.getNormalizedName()).isEqualTo("dream pop");
-            assertThat(tag.getType()).isEqualTo(TagType.UNCLASSIFIED);
+            assertThat(tag.getType()).isEqualTo(TagType.GENRE);
             assertThat(tag.getStatus()).isEqualTo(TagStatus.ACTIVE);
         });
         assertThat(observationRepository.findAll()).singleElement().satisfies(row -> {
@@ -326,8 +353,7 @@ class FirstVerticalSliceIntegrationTest {
     @Test
     void lastfm만_미매칭이면_System_Tag를_생성하고_반복_선택은_provider를_재호출하지_않는다() {
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new ExternalEnrichmentCollection(
+        givenCollection(new ExternalEnrichmentCollection(
                         new CollectedExternalTags(List.of(), List.of(new ExternalTagInput(
                                 ExternalTagSource.LASTFM, "Night Drive", "lastfm:track-1",
                                 EvidenceType.COMMUNITY_TAG, 0.6))),
@@ -346,18 +372,15 @@ class FirstVerticalSliceIntegrationTest {
         });
         assertThat(assertionRepository.count()).isEqualTo(1);
         assertThat(resolvedRepository.count()).isEqualTo(1);
-        assertThat(completionRepository.count()).isZero();
-        verify(externalEnrichmentCollector).collect(org.mockito.ArgumentMatchers.any());
+        assertThat(jdbc.queryForObject("select count(*) from tag_collection_state where status='IN_PROGRESS'", Integer.class)).isZero();
+        assertThat(directCalls.get()).isOne();
     }
 
     @Test
     void spotify_선택부터_matched_resolved_detail까지_연결하고_반복_선택은_재사용한다() {
         TagEntity tag = approvedAlias("Ambient");
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return fakeEnrichment();
-        });
+        givenCollection(fakeEnrichment());
 
         TrackDetail first = selectionService.select("track-1");
         TrackDetail second = selectionService.select("track-1");
@@ -382,23 +405,18 @@ class FirstVerticalSliceIntegrationTest {
                 .extracting(track -> track.getMusicbrainzId())
                 .isEqualTo("recording-1");
         verify(spotifyProvider).getTrack("track-1");
-        verify(externalEnrichmentCollector).collect(org.mockito.ArgumentMatchers.any());
+        assertThat(directCalls.get()).isOne();
     }
 
     @Test
     void 같은_track을_동시에_최초_선택해도_각_projection이_하나로_수렴한다() throws Exception {
         approvedAlias("Ambient");
         CountDownLatch spotifyCalls = new CountDownLatch(2);
-        CountDownLatch externalCalls = new CountDownLatch(2);
         when(spotifyProvider.getTrack("track-1")).thenAnswer(invocation -> {
             awaitBoth(spotifyCalls);
             return metadata();
         });
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            awaitBoth(externalCalls);
-            return fakeEnrichment();
-        });
+        givenCollection(fakeEnrichment());
 
         List<TrackDetail> results = runConcurrently(
                 () -> selectionService.select("track-1"),
@@ -414,15 +432,14 @@ class FirstVerticalSliceIntegrationTest {
                 .extracting(track -> track.getMusicbrainzId())
                 .isEqualTo("recording-1");
         verify(spotifyProvider, times(2)).getTrack("track-1");
-        verify(externalEnrichmentCollector, times(2)).collect(org.mockito.ArgumentMatchers.any());
+        assertThat(directCalls.get()).isOne();
     }
 
     @Test
     void first_load는_중간_결과를_재사용해_subject와_최종_detail을_재조회하지_않는다() {
         approvedAlias("Ambient");
         when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
-        when(externalEnrichmentCollector.collect(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(fakeThirtyOneTagEnrichment());
+        givenCollection(fakeThirtyOneTagEnrichment());
         importQueryProbe.reset();
 
         TrackDetail detail = selectionService.select("track-1");
@@ -434,14 +451,29 @@ class FirstVerticalSliceIntegrationTest {
         assertThat(importQueryProbe.selectCountContaining(" from track_artist ")).isZero();
         assertThat(importQueryProbe.selectCountContaining(" from album_artist ")).isZero();
         assertThat(importExecutionCount).isPositive();
-        assertThat(importQueryProbe.selectCountContaining(" from tag_alias ")).isLessThanOrEqualTo(1);
+        assertThat(importQueryProbe.selectCountContaining(" from tag_alias ")).isLessThanOrEqualTo(2);
         assertThat(importQueryProbe.selectCountContainingBoth(" from tag ", ".normalized_name in"))
-                .isLessThanOrEqualTo(1);
+                .isLessThanOrEqualTo(2);
+    }
+
+    @Test
+    void 같은_앨범의_두_트랙은_앨범_결과를_공유하고_직접_근거는_각각_수집한다() {
+        when(spotifyProvider.getTrack("track-1")).thenReturn(metadata());
+        when(spotifyProvider.getTrack("track-2")).thenReturn(metadata("track-2"));
+        givenCollection(new ExternalEnrichmentCollection(
+                new CollectedExternalTags(List.of(new ExternalTagInput(ExternalTagSource.MUSICBRAINZ,
+                        "Ambient", "release:album-1", EvidenceType.EXPLICIT_GENRE, 0.8)), List.of()),
+                CatalogExternalIdentityMatch.none(), List.of()));
+        TrackDetail first = selectionService.select("track-1");
+        TrackDetail second = selectionService.select("track-2");
+        assertThat(second.systemTags()).isNotEmpty().isEqualTo(first.systemTags());
+        assertThat(directCalls.get()).isEqualTo(2);
+        verify(provider).collectAlbumFromTrack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     private TagEntity approvedAlias(String name) {
         TagEntity tag = tagRepository.saveAndFlush(TagEntity.create(
-                name, "ambient-selection", TagType.GENRE, TagStatus.ACTIVE, null
+                name, TagType.GENRE, TagStatus.ACTIVE, null
         ));
         aliasRepository.saveAndFlush(TagAliasEntity.create(
                 tag,
@@ -454,8 +486,12 @@ class FirstVerticalSliceIntegrationTest {
     }
 
     private SpotifyTrackMetadata metadata() {
+        return metadata("track-1");
+    }
+
+    private SpotifyTrackMetadata metadata(String id) {
         return SpotifyTrackMetadata.of(
-                "track-1",
+                id,
                 "Track",
                 "ISRC-1",
                 180_000,

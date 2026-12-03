@@ -1,5 +1,8 @@
 package com.tagnote.api.domain.catalog;
 
+import com.tagnote.domain.enrichment.subject.SubjectType;
+import com.tagnote.domain.taxonomy.tag.TagType;
+
 import com.tagnote.api.support.WebMvcMethodSecurityTestConfig;
 import com.tagnote.application.catalog.detail.CatalogSubjectTagsReadService;
 import com.tagnote.application.catalog.detail.model.PreviewTagDetail;
@@ -35,13 +38,16 @@ class CatalogSubjectTagsControllerTest {
     @Test
     void 트랙_태그는_저장된_확정_태그만_반환한다() throws Exception {
         when(tags.getTrackTags("track-1")).thenReturn(SubjectTags.confirmed(
-                List.of(new SystemTagDetail(11L, "Rock", 0.9))));
+                List.of(new SystemTagDetail(11L, "Rock", 0.9, TagType.GENRE, SubjectType.TRACK, null))));
 
         mvc.perform(get("/api/catalog/tracks/track-1/tags"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.response.systemTags[0].tagId").value(11))
                 .andExpect(jsonPath("$.response.systemTags[0].name").value("Rock"))
+                .andExpect(jsonPath("$.response.systemTags[0].tagType").value("GENRE"))
+                .andExpect(jsonPath("$.response.systemTags[0].genreGraphNodeId").doesNotExist())
+                .andExpect(jsonPath("$.response.systemTags[0].origin").value("TRACK"))
                 .andExpect(jsonPath("$.response.systemTags[0].score").value(0.9))
                 .andExpect(jsonPath("$.response.previewTags").isEmpty())
                 .andExpect(jsonPath("$.response.tagDisplayStatus").value("CONFIRMED"))

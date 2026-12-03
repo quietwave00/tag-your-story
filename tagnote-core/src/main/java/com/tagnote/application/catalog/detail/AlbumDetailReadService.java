@@ -35,14 +35,16 @@ public class AlbumDetailReadService {
                 .filter(row -> row.getStatus() != ResolvedStatus.HIDDEN)
                 .sorted(Comparator.comparingDouble(SubjectTagResolvedEntity::getScore).reversed()
                         .thenComparingLong(row -> row.getTag().getTagId()))
-                .map(row -> new SystemTagDetail(row.getTag().getTagId(), row.getTag().getName(), row.getScore()))
+                .map(row -> new SystemTagDetail(row.getTag().getTagId(), row.getTag().getName(), row.getScore(), row.getTag().getType(),
+                        SubjectType.ALBUM, row.getTag().getMbid()))
                 .toList());
     }
 
     public AlbumDetail fromResolved(ImportedAlbum album, List<ResolvedTagResult> resolved) {
         return new AlbumDetail(album, resolved.stream()
                 .filter(row -> row.status() != ResolvedStatus.HIDDEN)
-                .map(row -> new SystemTagDetail(row.tagId(), row.tagName(), row.score()))
+                .map(row -> new SystemTagDetail(row.tagId(), row.tagName(), row.score(), row.tagType(),
+                        SubjectType.ALBUM, row.mbid()))
                 .toList());
     }
 }

@@ -49,14 +49,41 @@ class TaxonomyJpaRepositoryTest {
     private TestEntityManager entityManager;
 
     @Test
+    void H2_태그_테이블에_병합_대상_컬럼이_없다() {
+        var columns = entityManager.getEntityManager().createNativeQuery("""
+                select lower(column_name) from information_schema.columns
+                where lower(table_schema) = lower(current_schema) and lower(table_name) = 'tag'
+                """, String.class).getResultList();
+        assertThat(columns).contains("tag_id", "mbid").doesNotContain("merged_into_tag_id");
+    }
+
+    @Test
+    void 일반_태그는_mbid가_없고_장르_mbid는_한_태그에만_연결된다() {
+        TagEntity first = tagRepository.saveAndFlush(tag("Acoustic Rock", TagStatus.ACTIVE));
+        TagEntity second = tagRepository.saveAndFlush(tag("Rock", TagStatus.ACTIVE));
+        assertThat(first.getMbid()).isNull();
+        assertThat(second.getMbid()).isNull();
+
+        String mbid = "00055e8b-b951-46e2-af1e-58b5624e7952";
+        var em = entityManager.getEntityManager();
+        em.createNativeQuery("update tag set mbid = :mbid where tag_id = :id")
+                .setParameter("mbid", mbid).setParameter("id", first.getTagId()).executeUpdate();
+        em.refresh(first);
+        assertThat(first.getMbid()).isEqualTo(mbid);
+        assertThatThrownBy(() -> em.createNativeQuery("update tag set mbid = :mbid where tag_id = :id")
+                .setParameter("mbid", mbid).setParameter("id", second.getTagId()).executeUpdate())
+                .isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
     void canonical_normalized_name을_bulk_조회하고_전역_unique로_보호한다() {
         TagEntity ambient = tagRepository.saveAndFlush(TagEntity.create(
-                "Ambient", "ambient-1", TagType.GENRE, TagStatus.ACTIVE, null));
+                "Ambient", TagType.GENRE, TagStatus.ACTIVE, null));
 
         assertThat(tagRepository.findByNormalizedNameIn(List.of("ambient")))
                 .containsExactly(ambient);
         assertThatThrownBy(() -> tagRepository.saveAndFlush(TagEntity.create(
-                " AMBIENT ", "ambient-2", TagType.GENRE, TagStatus.ACTIVE, null)))
+                " AMBIENT ", TagType.GENRE, TagStatus.ACTIVE, null)))
                 .isInstanceOfAny(DataIntegrityViolationException.class, PersistenceException.class);
     }
 
@@ -72,15 +99,7 @@ class TaxonomyJpaRepositoryTest {
 
         assertThat(aliases).hasSize(1);
         assertThat(aliases.get(0).getAlias()).isEqualTo("Ambient");
-        assertThat(aliases.get(0).getTag().getSlug()).isEqualTo("ambient");
-    }
-
-    @Test
-    void slug_unique_제약이_중복을_거부한다() {
-        tagRepository.saveAndFlush(tag("ambient", TagStatus.ACTIVE));
-
-        assertThatThrownBy(() -> tagRepository.saveAndFlush(tag("ambient", TagStatus.CANDIDATE)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(aliases.get(0).getTag().getName()).isEqualTo("ambient");
     }
 
     @Test
@@ -127,7 +146,7 @@ class TaxonomyJpaRepositoryTest {
         );
         assertThat(aliases).extracting(TagAliasEntity::getNormalizedAlias)
                 .containsExactlyInAnyOrder("ambient", "house");
-        assertThat(aliases).extracting(alias -> alias.getTag().getSlug())
+        assertThat(aliases).extracting(alias -> alias.getTag().getName())
                 .containsExactlyInAnyOrder("ambient", "house");
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(1L);
     }
@@ -145,8 +164,8 @@ class TaxonomyJpaRepositoryTest {
         assertThat(aliasRepository.findApprovedByNormalizedAliases(List.of("garage"))).hasSize(2);
     }
 
-    private TagEntity tag(String slug, TagStatus status) {
-        return TagEntity.create(slug, slug, TagType.GENRE, status, null);
+    private TagEntity tag(String name, TagStatus status) {
+        return TagEntity.create(name, TagType.GENRE, status, null);
     }
 
     private TagAliasEntity alias(TagEntity tag, String rawAlias, AliasStatus status) {

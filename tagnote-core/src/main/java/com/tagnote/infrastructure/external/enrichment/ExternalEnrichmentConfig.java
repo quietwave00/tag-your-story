@@ -17,10 +17,19 @@ public class ExternalEnrichmentConfig {
 
     @Bean(name = ExternalEnrichmentCollector.EXECUTOR, destroyMethod = "shutdown")
     ExecutorService externalEnrichmentExecutor(ExternalEnrichmentProperties properties) {
+        return fixedThreadPool(properties.getExecutorSize(), "external-enrichment-");
+    }
+
+    @Bean(name = ExternalEnrichmentCollector.MUSICBRAINZ_EXECUTOR, destroyMethod = "shutdown")
+    ExecutorService musicBrainzEnrichmentExecutor(ExternalEnrichmentProperties properties) {
+        return fixedThreadPool(properties.getMusicbrainz().getExecutorSize(), "musicbrainz-enrichment-");
+    }
+
+    private ExecutorService fixedThreadPool(int size, String namePrefix) {
         AtomicInteger sequence = new AtomicInteger();
-        return Executors.newFixedThreadPool(properties.getExecutorSize(), runnable -> {
+        return Executors.newFixedThreadPool(size, runnable -> {
             Thread thread = new Thread(runnable);
-            thread.setName("external-enrichment-" + sequence.incrementAndGet());
+            thread.setName(namePrefix + sequence.incrementAndGet());
             return thread;
         });
     }

@@ -43,7 +43,8 @@ public class TrackDetailReadService {
                 .map(row -> new SystemTagDetail(
                         row.getTag().getTagId(),
                         row.getTag().getName(),
-                        row.getScore()
+                        row.getScore(), row.getTag().getType(), SystemTagDetail.originForTrack(row.getResolutionReason()),
+                        row.getTag().getMbid()
                 ))
                 .toList();
         return Optional.of(systemTags);
@@ -53,7 +54,8 @@ public class TrackDetailReadService {
         List<SystemTagDetail> systemTags = resolved.stream()
                 .filter(result -> result.status() != ResolvedStatus.HIDDEN)
                 .map(result -> new SystemTagDetail(
-                        result.tagId(), result.tagName(), result.score()
+                        result.tagId(), result.tagName(), result.score(), result.tagType(), SystemTagDetail.originForTrack(result.reason()),
+                        result.mbid()
                 ))
                 .toList();
         return new TrackDetail(track, systemTags);

@@ -2,8 +2,10 @@ package com.tagnote.domain.usertag.service;
 
 import com.tagnote.core.domain.user.UserEntity;
 import com.tagnote.core.domain.usertag.UserTagEntity;
+import com.tagnote.core.domain.usertag.UserTagVisibility;
 import com.tagnote.core.domain.usertag.repository.UserTagRepository;
 import com.tagnote.core.domain.usertag.service.UserTagService;
+import com.tagnote.core.domain.usertag.service.UserTagSpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -62,6 +64,44 @@ class UserTagServiceTest {
 
         assertThat(result).containsExactly(existing);
         verify(userTagRepository, never()).saveAllAndFlush(anyList());
+    }
+
+    @Test
+    void 신규_태그만_요청_visibility로_만들고_기존_태그의_visibility는_유지한다() {
+        UserEntity owner = UserEntity.builder().userId(1L).build();
+        UserTagEntity existing = UserTagEntity.builder()
+                .userTagId(10L)
+                .owner(owner)
+                .name("출근길")
+                .visibility(UserTagVisibility.PUBLIC)
+                .build();
+        when(userTagRepository.findAllByOwner_UserIdAndNameIn(1L, List.of("출근길", "비밀", "기본")))
+                .thenReturn(List.of(existing));
+
+        List<UserTagEntity> result = userTagService.makeUserTags(owner, List.of(
+                new UserTagSpec("출근길", UserTagVisibility.PRIVATE),
+                new UserTagSpec("비밀", UserTagVisibility.PRIVATE),
+                new UserTagSpec("기본", null),
+                new UserTagSpec("비밀", UserTagVisibility.PUBLIC)
+        ));
+
+        assertThat(result).extracting(UserTagEntity::getName).containsExactly("출근길", "비밀", "기본");
+        assertThat(result).extracting(UserTagEntity::getVisibility).containsExactly(
+                UserTagVisibility.PUBLIC, UserTagVisibility.PRIVATE, UserTagVisibility.PUBLIC
+        );
+        ArgumentCaptor<List<UserTagEntity>> saved = ArgumentCaptor.forClass(List.class);
+        verify(userTagRepository).saveAllAndFlush(saved.capture());
+        assertThat(saved.getValue()).extracting(UserTagEntity::getName).containsExactly("비밀", "기본");
+    }
+
+    @Test
+    void 기존_이름목록_find_or_create는_PUBLIC으로_생성한다() {
+        UserEntity owner = UserEntity.builder().userId(1L).build();
+        when(userTagRepository.findAllByOwner_UserIdAndNameIn(1L, List.of("Jazz"))).thenReturn(List.of());
+
+        List<UserTagEntity> result = userTagService.makeUserTagList(owner, List.of("Jazz"));
+
+        assertThat(result).extracting(UserTagEntity::getVisibility).containsExactly(UserTagVisibility.PUBLIC);
     }
 
     @Test

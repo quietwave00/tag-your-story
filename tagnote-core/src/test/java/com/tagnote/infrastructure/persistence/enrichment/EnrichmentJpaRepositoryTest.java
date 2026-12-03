@@ -354,7 +354,6 @@ class EnrichmentJpaRepositoryTest {
     private TagEntity approveAlias(String normalizedName) {
         TagEntity tag = tagRepository.saveAndFlush(TagEntity.create(
                 normalizedName,
-                normalizedName,
                 TagType.GENRE,
                 TagStatus.ACTIVE,
                 null

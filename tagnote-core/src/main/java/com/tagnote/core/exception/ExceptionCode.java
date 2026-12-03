@@ -36,6 +36,9 @@ public enum ExceptionCode {
     TRACK_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 트랙입니다."),
     ALBUM_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 앨범입니다."),
     USER_TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 유저 태그입니다."),
+    USER_TAG_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "태그에 저장되지 않은 항목입니다."),
+    SAVED_CATALOG_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 저장 항목입니다."),
+    USER_TAG_NAME_DUPLICATED(HttpStatus.CONFLICT, "이미 사용 중인 태그 이름입니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 댓글입니다."),
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 알림입니다."),
 
@@ -54,6 +57,9 @@ public enum ExceptionCode {
     NO_READ_PERMISSION(HttpStatus.FORBIDDEN, "조회 권한이 없습니다."),
     NO_PERMISSION(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     BOARD_ACCESS_DENIED(HttpStatus.FORBIDDEN, "게시물 작성자만 변경할 수 있습니다."),
+    USER_TAG_ACCESS_DENIED(HttpStatus.FORBIDDEN, "태그 소유자만 사용할 수 있습니다."),
+    SAVED_CATALOG_ACCESS_DENIED(HttpStatus.FORBIDDEN, "저장한 사용자만 변경할 수 있습니다."),
+    INVALID_SAVED_CATALOG_SUBJECT(HttpStatus.BAD_REQUEST, "subjectType과 spotifyId는 함께 입력해야 합니다."),
     INVALID_BOARD_SUBJECT(HttpStatus.BAD_REQUEST, "trackId와 albumId 중 하나만 입력해야 합니다.")
     ;
 

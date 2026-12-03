@@ -1,5 +1,8 @@
 package com.tagnote.api.domain.catalog;
 
+import com.tagnote.domain.enrichment.subject.SubjectType;
+import com.tagnote.domain.taxonomy.tag.TagType;
+
 import com.tagnote.api.support.WebMvcMethodSecurityTestConfig;
 import com.tagnote.application.catalog.detail.model.AlbumDetail;
 import com.tagnote.application.catalog.detail.model.SystemTagDetail;
@@ -36,7 +39,7 @@ class CatalogImportControllerTest {
     void album_id는_album_경로로_전달한다() throws Exception {
         ImportedAlbum album = ImportedAlbum.of(5L, "album-1", "Album", 2024, List.of());
         when(albums.select("album-1")).thenReturn(new AlbumDetail(album,
-                List.of(new SystemTagDetail(11L, "Rock", 0.9))));
+                List.of(new SystemTagDetail(11L, "Rock", 0.9, TagType.GENRE, SubjectType.ALBUM, "00055e8b-b951-46e2-af1e-58b5624e7952"))));
 
         mvc.perform(post("/api/catalog/import").contentType(APPLICATION_JSON)
                         .content("{\"subjectType\":\"ALBUM\",\"spotifyId\":\"album-1\"}"))
@@ -44,6 +47,9 @@ class CatalogImportControllerTest {
                 .andExpect(jsonPath("$.response.subjectType").value("ALBUM"))
                 .andExpect(jsonPath("$.response.album.album.spotifyAlbumId").value("album-1"))
                 .andExpect(jsonPath("$.response.album.systemTags[0].name").value("Rock"))
+                .andExpect(jsonPath("$.response.album.systemTags[0].tagType").value("GENRE"))
+                .andExpect(jsonPath("$.response.album.systemTags[0].genreGraphNodeId").value("musicbrainz:genre:00055e8b-b951-46e2-af1e-58b5624e7952"))
+                .andExpect(jsonPath("$.response.album.systemTags[0].origin").value("ALBUM"))
                 .andExpect(jsonPath("$.response.track").doesNotExist());
         verify(albums).select("album-1");
         verifyNoInteractions(tracks);

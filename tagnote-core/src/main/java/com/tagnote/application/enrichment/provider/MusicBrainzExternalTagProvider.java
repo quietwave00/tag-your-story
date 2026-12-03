@@ -149,8 +149,15 @@ public class MusicBrainzExternalTagProvider implements ExternalTagProvider {
         String releaseGroupId = matchingService.matchReleaseGroup(track.getAlbum(), recording.releaseGroups())
                 .map(ReleaseGroupCandidate::id).orElse(null);
         if (releaseGroupId == null) {
-            throw new ExternalProviderException(ProviderEnrichmentStatus.NOT_FOUND,
-                    "MusicBrainz Release Group was not uniquely matched");
+            // NOT_FOUND is reused for the Album, so it must not depend on whether a Track or the Album came first.
+            // Continue with the same title search used by Album selection; without budget, leave it retryable.
+            if (!deadline.hasTimeFor(optionalRequestWorstCaseMs())) {
+                throw new ExternalProviderException(ProviderEnrichmentStatus.TIMEOUT,
+                        "MusicBrainz Album search fallback skipped due to insufficient remaining budget");
+            }
+            EnrichmentDiagnostics.event("musicbrainz_album_fallback", java.util.Map.of(
+                    "reason", "RECORDING_LINKED_NO_UNIQUE_MATCH"));
+            return collectAlbum(track.getAlbum(), deadline);
         }
         if (!deadline.hasTimeFor(optionalRequestWorstCaseMs())) {
             throw new ExternalProviderException(ProviderEnrichmentStatus.TIMEOUT,

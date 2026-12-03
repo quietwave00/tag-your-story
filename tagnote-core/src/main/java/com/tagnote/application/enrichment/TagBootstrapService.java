@@ -11,16 +11,19 @@ import com.tagnote.domain.taxonomy.matching.TagMatchingService;
 import com.tagnote.domain.taxonomy.matching.TagNameNormalizer;
 import com.tagnote.domain.taxonomy.tag.TagEntity;
 import com.tagnote.domain.taxonomy.tag.TagStatus;
+import com.tagnote.domain.taxonomy.tag.TagType;
 import com.tagnote.infrastructure.persistence.taxonomy.TagAliasJpaRepository;
 import com.tagnote.infrastructure.persistence.taxonomy.TagJpaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -35,18 +38,12 @@ public class TagBootstrapService {
     private final TagBootstrapWriteService writer;
 
     public Map<String, TagMatchResult> prepare(CollectedExternalTags collected) {
-        Map<String, NameCandidate> names = new LinkedHashMap<>();
-        Stream.concat(collected.albumInputs().stream(), collected.trackInputs().stream())
-                .sorted((a, b) -> Integer.compare(priority(a), priority(b)))
-                .forEach(input -> {
-                    String name = normalizer.normalize(input.rawName()).value();
-                    if (name.length() <= 255 && input.rawName().length() <= 255) {
-                        names.putIfAbsent(name, new NameCandidate(name, input.rawName(), eligible(input), input.source()));
-                        if (eligible(input) && !names.get(name).eligible()) {
-                            names.put(name, new NameCandidate(name, input.rawName(), true, input.source()));
-                        }
-                    }
-                });
+        Map<String, List<ExternalTagInput>> names = Stream.concat(
+                        collected.albumInputs().stream(), collected.trackInputs().stream())
+                .filter(input -> input.rawName().length() <= 255)
+                .collect(Collectors.groupingBy(input -> normalizer.normalize(input.rawName()).value(),
+                        LinkedHashMap::new, Collectors.toList()));
+        names.keySet().removeIf(name -> name.length() > 255);
         if (names.isEmpty()) {
             EnrichmentDiagnostics.event("tag_bootstrap_completed", Map.of(
                     "inputNames", 0, "existingMatched", 0, "created", 0, "unmatched", 0));
@@ -61,8 +58,8 @@ public class TagBootstrapService {
         List<NameCandidate> missing = new ArrayList<>();
         int createdCount = 0;
         Set<String> createdNames = new java.util.HashSet<>();
-        for (NameCandidate candidate : names.values()) {
-            String name = candidate.normalizedName();
+        for (var entry : names.entrySet()) {
+            String name = entry.getKey();
             TagMatchResult alias = matching.match(normalizer.normalize(name),
                     aliasesByName.getOrDefault(name, List.of()));
             if (alias.getStatus() != TagMatchResult.Status.UNMATCHED) {
@@ -71,8 +68,8 @@ public class TagBootstrapService {
                 TagEntity tag = canonical.get(name);
                 result.put(name, tag.getStatus() == TagStatus.ACTIVE
                         ? TagMatchResult.matched(tag) : TagMatchResult.unmatched());
-            } else if (candidate.eligible()) {
-                missing.add(candidate);
+            } else {
+                newCandidate(name, entry.getValue()).ifPresent(missing::add);
             }
         }
         if (!missing.isEmpty()) {
@@ -82,6 +79,9 @@ public class TagBootstrapService {
                 createdCount = created.size();
                 created.stream().map(TagEntity::getNormalizedName).forEach(createdNames::add);
             } catch (TagBootstrapWriteService.TagDuplicateException conflict) {
+                if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+                    throw conflict; // The caller must retry the entire publication in a fresh transaction.
+                }
                 // The failed transaction has rolled back. Re-read every requested name once.
                 created = new ArrayList<>(tags.findByNormalizedNameIn(
                         missing.stream().map(NameCandidate::normalizedName).toList()));
@@ -130,6 +130,21 @@ public class TagBootstrapService {
                 && input.evidenceType() == EvidenceType.COMMUNITY_TAG);
     }
 
-    public record NameCandidate(String normalizedName, String displayName, boolean eligible,
+    private Optional<NameCandidate> newCandidate(String name, List<ExternalTagInput> inputs) {
+        List<ExternalTagInput> eligibleInputs = inputs.stream().filter(this::eligible).toList();
+        return eligibleInputs.stream().min(Comparator.comparingInt(this::priority))
+                .map(preferred -> new NameCandidate(name, preferred.rawName(), initialType(eligibleInputs),
+                        preferred.source()));
+    }
+
+    private TagType initialType(List<ExternalTagInput> inputs) {
+        boolean genre = inputs.stream().anyMatch(input -> input.evidenceType() == EvidenceType.EXPLICIT_GENRE);
+        boolean style = inputs.stream().anyMatch(input -> input.evidenceType() == EvidenceType.EXPLICIT_STYLE);
+        if (genre && !style) return TagType.GENRE;
+        if (style && !genre) return TagType.STYLE;
+        return TagType.UNCLASSIFIED;
+    }
+
+    public record NameCandidate(String normalizedName, String displayName, TagType type,
                                 ExternalTagSource source) {}
 }

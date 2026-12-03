@@ -12,8 +12,9 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/init_schema.sql
+      schema-locations: classpath:db/init_schema.sql,classpath:db/tag_collection_state_h2.sql
   jpa:
+    defer-datasource-initialization: true
     generate-ddl: true
     database-platform: org.hibernate.dialect.H2Dialect
     properties:

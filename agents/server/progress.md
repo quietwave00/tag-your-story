@@ -8,7 +8,7 @@ Tag·Board 기획을 핀터레스트형으로 변경한다. 커스텀 태그(Use
 
 | 순서 | Plan | 상태 | 완료 목표 |
 | --- | --- | --- | --- |
-| 1 | [COLLECTION-001](plans/active/COLLECTION-001.md) | active (구현 완료, 사용자 검증 대기) | 태그 visibility, `saved_catalog`(카탈로그별 메모)와 `user_tag_item`(태그 연결), 다중 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API (Track/Album) |
+| 1 | [COLLECTION-001](plans/completed/COLLECTION-001.md) | 완료 (2026-12-03 사용자 완료 처리) | 태그 visibility, `saved_catalog`(카탈로그별 메모)와 `user_tag_item`(태그 연결), 다중 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API (Track/Album) |
 | 2 | COLLECTION-002 | 예정 | 카탈로그별 공개 컬렉션 목록·건수, 컬렉션 상세, 태그명 공개 조회의 visibility 반영 |
 | 3 | COLLECTION-003 | 예정 | Comment·Like·Notification 대상을 태그로 이전, 좋아요 정렬·마이페이지 목록, 태그 삭제 정책 |
 | 4 | COLLECTION-004 | 예정 | Board·BoardUserTag API/Entity/테이블 제거, File `board_id` 처리 |
@@ -17,10 +17,12 @@ Tag·Board 기획을 핀터레스트형으로 변경한다. 커스텀 태그(Use
 - 2026-12-02: COLLECTION-001 Human Review 승인 및 active 저장. ADR-039 작성. production code 변경 없음.
 - 2026-12-03: 사용자 정정으로 메모 단위를 태그별에서 카탈로그별로 변경. COLLECTION-001·ADR-039 수정. production code 변경 없음.
 - 2026-12-03: COLLECTION-001 구현. `user_tag.visibility`, `saved_catalog`, `user_tag_item` Entity/DDL, `UserTagItemCommandService`·`UserTagItemTransactionalWriter`·`UserTagQueryService`, `UserTagApi`/`UserTagController` 5개 API, 오류 코드 6개, 단위·JPA·WebMvc 테스트, `server_spec.md`·`api-contract.md`·`migrations/COLLECTION-001.md`를 반영했다. `./gradlew test`, `./gradlew check`, `./scripts/verify.sh`는 사용자 실행 대기다. 검증 통과 후 Plan을 completed로 이동한다.
+- 2026-12-03: 사용자 요청으로 COLLECTION-001을 `plans/completed/`로 이동했다. 사용자가 `./gradlew test`, `./gradlew check`, `./scripts/verify.sh` 검증 결과를 확인했다고 전달했다. Oracle DDL 실제 적용은 별도 미확인이다. 다음 순서는 COLLECTION-002이며 착수 시 Plan Mode에서 상세 계획을 작성한다.
 
-## 현재 진행: 태그 수집 상태 통합 (2026-11-24)
+## 태그 수집 상태 통합 (2026-11-24)
 
-- [TAG-COLLECTION-001](plans/active/TAG-COLLECTION-001.md) 승인. 기존 태그 계산 마이그레이션 초안을 대체하고 대상·제공자별 수집 재사용과 부분 실패 재시도로 범위를 한정했다. Track/Album 근거를 모두 유지한다. 테스트·호환성·성능 비교는 사용자 실행 대기다.
+- [TAG-COLLECTION-001](plans/completed/TAG-COLLECTION-001.md) 승인. 기존 태그 계산 마이그레이션 초안을 대체하고 대상·제공자별 수집 재사용과 부분 실패 재시도로 범위를 한정했다. Track/Album 근거를 모두 유지한다.
+- 2026-12-03: 사용자 요청으로 `plans/completed/`로 이동했다. 사용자가 `./gradlew test`, `./gradlew check`, `./scripts/verify.sh` 검증 결과를 확인했다고 전달했다. 성능 비교 수치는 기입되지 않았다.
 
 - MusicBrainz 장르 그래프: 001 완료. 002는 2026-11-13 사용자 확인으로 공식 덤프 기반 전체 JSON·Oracle INSERT 파일 확보 후 completed 이동했다. graphVersion `5c2684b8-f38e-4c56-a3a1-a56d2a79814a`, 노드 2,222개·관계 3,538개. SQL의 실제 DB 적용·Oracle 호환성·전체 test/check/verify 결과는 미확인이고 completed 문서에 한계를 기록했다. HTML 수집은 브라우저 검증 페이지로 중단되어 공식 덤프 경로를 사용했다. 003은 2026-11-24 사용자 완료 처리 요청으로 completed에 종료 기록을 보관했다. 계획의 구현·수용 기준·검증 통과를 의미하지 않으며, 관리자 화면은 후속 클라이언트 작업이다.
   - [MUSICBRAINZ-GENRE-GRAPH-001](plans/completed/MUSICBRAINZ-GENRE-GRAPH-001.md): HTML 수집·정규화 완료 기록.

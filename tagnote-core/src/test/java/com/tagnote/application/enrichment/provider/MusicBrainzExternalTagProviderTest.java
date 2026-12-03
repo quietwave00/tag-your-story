@@ -551,6 +551,59 @@ class MusicBrainzExternalTagProviderTest {
         assertThat(result.identityMatch().musicBrainzRecordingId()).isEqualTo("recording-1");
     }
 
+    @Test
+    void 곡에서_진입한_Album은_Recording_연결_Release_Group이_없으면_제목검색으로_이어간다() {
+        MusicBrainzCatalogClient client = mock(MusicBrainzCatalogClient.class);
+        ExternalEnrichmentProperties properties = new ExternalEnrichmentProperties();
+        MusicBrainzExternalTagProvider provider = provider(client, properties);
+        when(client.getRecordingReleaseGroups("recording-1")).thenReturn(new RecordingDetails(
+                "recording-1", List.of(),
+                List.of(new ReleaseGroupCandidate("rg-compilation", "Greatest Hits", 2030, List.of("Artist")))));
+        when(client.searchReleaseGroups("Album", List.of("Artist"))).thenReturn(List.of(
+                new ReleaseGroupCandidate("rg-album", "Album", 2026, List.of("Artist"))));
+        when(client.getReleaseGroup("rg-album")).thenReturn(new ReleaseGroupDetails(
+                "rg-album", List.of(new Genre("Dream Pop", 3))));
+
+        com.tagnote.application.enrichment.model.ProviderEnrichmentResult result =
+                provider.collectAlbumFromTrack(track("recording-1"), deadline());
+
+        verify(client).searchReleaseGroups("Album", List.of("Artist"));
+        assertThat(result.status()).isEqualTo(ProviderEnrichmentStatus.SUCCESS);
+        assertThat(result.tags().albumInputs()).singleElement().satisfies(input -> {
+            assertThat(input.rawName()).isEqualTo("Dream Pop");
+            assertThat(input.externalRef()).isEqualTo("musicbrainz:release-group:rg-album");
+        });
+    }
+
+    @Test
+    void 곡에서_진입한_Album의_제목검색_예산이_부족하면_NOT_FOUND가_아닌_TIMEOUT으로_남긴다() {
+        MusicBrainzCatalogClient client = mock(MusicBrainzCatalogClient.class);
+        ExternalEnrichmentProperties properties = new ExternalEnrichmentProperties();
+        properties.getMusicbrainz().setMinimumRequestIntervalMs(100);
+        properties.getMusicbrainz().setConnectTimeoutMs(100);
+        properties.getMusicbrainz().setReadTimeoutMs(100);
+        properties.getMusicbrainz().setCompletionSafetyMarginMs(100);
+        MusicBrainzExternalTagProvider provider = provider(client, properties);
+        when(client.getRecordingReleaseGroups("recording-1")).thenAnswer(invocation -> {
+            Thread.sleep(400);
+            return new RecordingDetails("recording-1", List.of(),
+                    List.of(new ReleaseGroupCandidate("rg-compilation", "Greatest Hits", 2030, List.of("Artist"))));
+        });
+
+        assertThatThrownBy(() -> provider.collectAlbumFromTrack(track("recording-1"), EnrichmentDeadline.afterMillis(700)))
+                .isInstanceOfSatisfying(ExternalProviderException.class, failure ->
+                        assertThat(failure.getStatus()).isEqualTo(ProviderEnrichmentStatus.TIMEOUT));
+        verify(client, never()).searchReleaseGroups(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyList());
+    }
+
+    private MusicBrainzExternalTagProvider provider(MusicBrainzCatalogClient client,
+                                                    ExternalEnrichmentProperties properties) {
+        MusicEntityNameNormalizer normalizer = new MusicEntityNameNormalizer();
+        return new MusicBrainzExternalTagProvider(client, new MusicBrainzEntityMatchingService(normalizer, properties),
+                normalizer, new MusicEditionTitleNormalizer(normalizer), properties);
+    }
+
     private ImportedTrack track(String recordingId) {
         return track(recordingId, "Track", "US-ABC-12-34567", 180_000);
     }
