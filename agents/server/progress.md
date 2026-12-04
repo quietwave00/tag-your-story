@@ -9,15 +9,18 @@ Tag·Board 기획을 핀터레스트형으로 변경한다. 커스텀 태그(Use
 | 순서 | Plan | 상태 | 완료 목표 |
 | --- | --- | --- | --- |
 | 1 | [COLLECTION-001](plans/completed/COLLECTION-001.md) | 완료 (2026-12-03 사용자 완료 처리) | 태그 visibility, `saved_catalog`(카탈로그별 메모)와 `user_tag_item`(태그 연결), 다중 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API (Track/Album) |
-| 2 | COLLECTION-002 | 예정 | 카탈로그별 공개 컬렉션 목록·건수, 컬렉션 상세, 태그명 공개 조회의 visibility 반영 |
-| 3 | COLLECTION-003 | 예정 | Comment·Like·Notification 대상을 태그로 이전, 좋아요 정렬·마이페이지 목록, 태그 삭제 정책 |
-| 4 | COLLECTION-004 | 예정 | Board·BoardUserTag API/Entity/테이블 제거, File `board_id` 처리 |
-| 5 | COLLECTION-005 | 예정 | Artist Catalog 선택 경로와 항목 subject `ARTIST` |
+| 2 | [COLLECTION-002](plans/active/COLLECTION-002.md) | active (구현, 사용자 검증·협의 1건 대기) | 카탈로그별 공개 컬렉션 목록·건수, 컬렉션 상세, 태그명 공개 조회의 visibility 반영, `album.image_url`, Board API deprecated |
+| 3 | [COLLECTION-003](plans/active/COLLECTION-003.md) | active (승인, 미착수) | Comment·Like·Notification 대상을 태그로 이전(새 테이블), 좋아요 정렬·마이페이지 목록, 태그 하드 삭제 |
+| 4 | [COLLECTION-004](plans/active/COLLECTION-004.md) | active (승인, 미착수) | Board·BoardUserTag·Board 댓글/좋아요 API/Entity/테이블 제거, 파일 기능 제거 |
+| 5 | [COLLECTION-005](plans/active/COLLECTION-005.md) | active (승인, 미착수) | Artist 최소 import 선택 경로, `artist.image_url`, 항목 subject `ARTIST` |
 
 - 2026-12-02: COLLECTION-001 Human Review 승인 및 active 저장. ADR-039 작성. production code 변경 없음.
 - 2026-12-03: 사용자 정정으로 메모 단위를 태그별에서 카탈로그별로 변경. COLLECTION-001·ADR-039 수정. production code 변경 없음.
 - 2026-12-03: COLLECTION-001 구현. `user_tag.visibility`, `saved_catalog`, `user_tag_item` Entity/DDL, `UserTagItemCommandService`·`UserTagItemTransactionalWriter`·`UserTagQueryService`, `UserTagApi`/`UserTagController` 5개 API, 오류 코드 6개, 단위·JPA·WebMvc 테스트, `server_spec.md`·`api-contract.md`·`migrations/COLLECTION-001.md`를 반영했다. `./gradlew test`, `./gradlew check`, `./scripts/verify.sh`는 사용자 실행 대기다. 검증 통과 후 Plan을 completed로 이동한다.
 - 2026-12-03: 사용자 요청으로 COLLECTION-001을 `plans/completed/`로 이동했다. 사용자가 `./gradlew test`, `./gradlew check`, `./scripts/verify.sh` 검증 결과를 확인했다고 전달했다. Oracle DDL 실제 적용은 별도 미확인이다. 다음 순서는 COLLECTION-002이며 착수 시 Plan Mode에서 상세 계획을 작성한다.
+- 2026-12-04: COLLECTION-002 Human Review 승인 및 active 저장. 사용자 결정: 태그 카드 미리보기 최대 4개, 최신 저장순, 0-based page, `album.image_url` 추가, 타인 PRIVATE 상세는 404, 탈퇴 사용자 공개 컬렉션 유지, Board API deprecated, visibility 누락 점검은 구현 마지막 단계. production code 변경 없음.
+- 2026-12-04: 사용자 요청으로 COLLECTION-003·004·005를 미리 작성해 active에 저장했다(Plan당 새 세션에서 순서대로 실행). "향후 Plan을 미리 작성하지 않는다" 규칙의 예외이며, 각 Plan의 "착수 전 재확인" 절을 착수 시 먼저 수행한다. 결정: 003은 추천안 13개 전부(새 테이블, PUBLIC만 댓글·좋아요, PRIVATE 전환 시 숨김, `like_count`, 태그 하드 삭제), 004는 파일 기능 제거, 005는 `artist.image_url`과 최소 import(enrichment 없음). production code 변경 없음.
+- 2026-12-04: COLLECTION-002 구현. `album.image_url`(Spotify 대표 커버, Track은 Album 커버), `CollectionQueryService`·`CollectionPreviewQuery`(ROW_NUMBER native 1회), `CollectionApi`/`CollectionController` 5개 API(카탈로그별 목록·건수 Track/Album, 컬렉션 상세), 태그명 공개 조회·recent Board UserTag의 PUBLIC 필터, `BoardApi`·`BoardUserTagApi` deprecated, 테스트(`CollectionQueryJpaTest`, `CollectionControllerTest`, `AlbumEntityTest`, adapter·`CatalogJpaRepositoryTest`·`BoardJpaRepositoryTest` 추가분), `server_spec.md`·`api-contract.md`·`migrations/COLLECTION-002.md`. visibility 점검 결과 Board `userTagNameList`(assemble)는 작성자 수정 흐름 퇴보 우려로 미수정·협의 대기(Plan "구현 기록"). `./gradlew test`, `./gradlew check`, `./scripts/verify.sh`는 사용자 실행 대기.
 
 ## 태그 수집 상태 통합 (2026-11-24)
 

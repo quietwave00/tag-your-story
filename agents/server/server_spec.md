@@ -265,6 +265,7 @@ album
 - title
 - spotify_id
 - release_year
+- image_url
 - created_at
 - updated_at
 ```
@@ -280,6 +281,8 @@ INDEX(title)
 ```
 
 Album Artist 전체는 `album_artist` 연결 테이블에 Spotify 표시 순서와 함께 저장한다.
+
+`image_url`(nullable, 최대 1000자)은 Spotify 대표 커버(`images[0]`)다. 빈 값·`NO_IMAGE`·길이 초과는 null로 저장한다. 생성 시 저장하고, 기존 Album을 Track import에서 다시 만나면 비어 있을 때만 채운다. Track 커버는 소속 Album의 값을 쓴다(COLLECTION-002).
 
 ### Track
 
@@ -367,6 +370,8 @@ INDEX(artist_id, track_id)
 ---
 
 ## 7. Board
+
+> COLLECTION-002부터 Board API는 deprecated다. 동작은 유지하며 COLLECTION-004에서 제거한다. 대체 API는 §21 "UserTag 공개 컬렉션 조회"를 따른다.
 
 ```text
 board
@@ -1579,6 +1584,39 @@ DELETE /api/user-tags/{userTagId}/items/{savedCatalogId}
 - 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_ITEM_NOT_FOUND`(404).
 - 태그 삭제 API는 댓글·좋아요 정책과 함께 COLLECTION-003에서 정한다.
 
+### UserTag 공개 컬렉션 조회 (COLLECTION-002)
+
+ADR-039. 공개 조회는 PUBLIC 태그만 노출한다. 오류는 기존 `CustomException` 정책(HTTP 200, `success=false`)이고, 음수 `page`만 HTTP 400이다. 페이지는 0-based, 크기 8. 정렬은 그 태그에 저장된 시각(`user_tag_item.created_at`) desc, 동률은 `user_tag_item_id` desc.
+
+```http
+GET /api/catalog/tracks/{spotifyTrackId}/collections?page=
+GET /api/catalog/albums/{spotifyAlbumId}/collections?page=
+```
+
+- 인증 불필요. 이 카탈로그를 담은 PUBLIC 태그 카드 `{collections: [...], totalCount}`.
+- 카드: `userTagId`, `name`, `ownerNickname`(탈퇴 계정은 "탈퇴한 사용자", ADR-016), `itemCount`, `memo`(그 소유자의 이 카탈로그 메모), `savedAt`, `previewItems[0..4]{subjectType, spotifyId, title, imageUrl}`(태그의 최신 저장순).
+- 카드 렌더링(클라이언트): 미리보기 4개 미만이면 빈 칸을 회색으로, 1개면 분할 없이 크게 표시한다.
+- Catalog에 없는 카탈로그는 import하지 않고 빈 목록과 0을 준다.
+- SELECT 최대 5회(카탈로그 id 1, 카드 페이지 1, count 1, 태그별 항목 수 1, 미리보기 1). 미리보기는 `ROW_NUMBER() over (partition by user_tag_id ...)` native SQL 1회.
+
+```http
+GET /api/catalog/tracks/{spotifyTrackId}/collections/count
+GET /api/catalog/albums/{spotifyAlbumId}/collections/count
+```
+
+- 인증 불필요. `{count}`. Board count를 대체한다. SELECT 2회 이하.
+
+```http
+GET /api/user-tags/{userTagId}?page=
+```
+
+- 인증 선택(토큰 없음 = 비로그인). 만료·위변조 토큰은 비로그인으로 처리되지 않고 기존 인증 필터 오류가 난다.
+- `{tag: {userTagId, name, visibility, ownerNickname, itemCount, mine}, items: [{savedCatalogId, subjectType, spotifyId, title, artistNames[], imageUrl, memo, savedAt}], totalCount}`.
+- PRIVATE 태그는 소유자만 조회한다. 다른 사용자·비로그인과 없는 태그는 모두 `USER_TAG_NOT_FOUND`(404)로 존재를 숨긴다.
+- 탈퇴 사용자의 PUBLIC 컬렉션은 계속 공개한다.
+- SELECT 최대 6회(태그+소유자 1, 항목 페이지 1, count 1, 아티스트 타입별 1). `itemCount`와 `totalCount`는 같은 count를 쓴다.
+- 같은 경로의 `PATCH`(태그 수정)는 인증 쓰기로 별도 Controller에 있다.
+
 ### UserTag 기준 공개 Board 조회
 
 ```http
@@ -1589,6 +1627,8 @@ GET /api/boards/user-tags?userTagName={name}
 - `userTagName`을 변형하지 않고 정확히 같은 `name`을 가진 모든 사용자의 UserTag를 대상으로 조회한다.
 - 단일 `user_tag_id`를 임의로 선택하지 않는다.
 - `POST` 상태 Board만 중복 없이 반환한다.
+- PUBLIC UserTag로 연결된 Board만 대상이다. PRIVATE 태그로만 연결된 Board는 반환하지 않는다(COLLECTION-002, ADR-039). 결과가 없으면 기존대로 `USER_TAG_NOT_FOUND`다.
+- deprecated(COLLECTION-002). COLLECTION-004에서 제거한다.
 - 응답 Board의 `subjectType`과 `trackId` 또는 `albumId`를 통해 해당 이름으로 분류된 대상을 확인할 수 있다.
 
 ### 사용자 프로필
