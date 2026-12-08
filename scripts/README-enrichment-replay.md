@@ -11,7 +11,7 @@
 
 1. API가 접근 가능한 주소에서 실행 중인지 확인한다. 이 작업 환경의 `127.0.0.1:8080`은 현재 연결되지 않는다.
 2. `application-tag.yml`에 진단 활성화와 `D:/p/tag-your-story/logs/enrichment-diagnostics-tobe.jsonl` 출력 경로를 직접 설정했다. IDE에서 API를 재시작하면 적용되며 환경변수는 필요 없다. 다른 PC·경로에서 실행할 때는 이 경로를 먼저 바꿔야 한다.
-3. 실제 태그 계산을 비교하려면 대상이 아직 계산되지 않은 DB가 필요하다. 이미 계산된 DB에서는 정상적인 import 재호출이 `ALREADY_RESOLVED` 또는 `EMPTY_COMPLETED`로 끝나고, 이 결과는 `REUSED_EXISTING`으로 표시된다. `PROVIDER_ONLY` 진단은 제공자 비교에는 쓸 수 있지만 최종 System Tag 비교에는 쓸 수 없다.
+3. 실제 태그 계산을 비교하려면 대상이 아직 계산되지 않은 DB가 필요하다. 이미 계산된 DB에서는 정상적인 import 재호출이 `PROVIDERS_COMPLETED`(이전 실행은 `ALREADY_RESOLVED` 또는 `EMPTY_COMPLETED`)로 끝나고, 이 결과는 `REUSED_EXISTING`으로 표시된다. `PROVIDER_ONLY` 진단은 제공자 비교에는 쓸 수 있지만 최종 System Tag 비교에는 쓸 수 없다.
 
 표본 목록 확인은 API 호출 없이 가능하다.
 

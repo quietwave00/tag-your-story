@@ -4,3 +4,31 @@ dependencies {
 }
 
 jar.enabled = false;
+
+// Explicit standalone sample: no Spring context, DB, or scheduled batch jobs.
+tasks.register('genreGraphSample', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.tagnote.batch.genregraph.GenreGraphSampleMain'
+}
+
+// Explicit durable collector/export. Apply genre_graph_schema.sql before invoking.
+tasks.register('genreGraph', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.tagnote.batch.genregraph.GenreGraphMain'
+    def appProfile = providers.gradleProperty('appProfile').orElse(providers.environmentVariable('PHASE'))
+    if (appProfile.isPresent()) {
+        systemProperty 'spring.profiles.active', appProfile.get()
+    }
+}
+
+// Local full MusicBrainz crawl directly to JSON + Oracle INSERT script; no DB connection.
+tasks.register('genreGraphOffline', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.tagnote.batch.genregraph.GenreGraphOfflineMain'
+}
+
+// Official PostgreSQL dump table fallback when the website serves browser verification.
+tasks.register('genreGraphDump', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.tagnote.batch.genregraph.GenreGraphDumpMain'
+}
