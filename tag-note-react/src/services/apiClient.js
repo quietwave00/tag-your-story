@@ -104,7 +104,7 @@ async function reissueAccessToken() {
           throw new ApiError('Access token was not returned', { status: response.status, payload });
         }
 
-        authStore.setAccessToken(nextAccessToken);
+        authStore.setAccessToken(nextAccessToken, { preserveSession: true });
         return nextAccessToken;
       } catch (error) {
         authStore.clear();

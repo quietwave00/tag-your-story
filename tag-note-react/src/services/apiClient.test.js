@@ -80,6 +80,7 @@ describe('apiClient response handling', () => {
 describe('access token reissue', () => {
   it('uses the refresh token only in the body, updates store, then retries once', async () => {
     setTokens();
+    const sessionVersion = authStore.getState().sessionVersion;
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(expired, 401))
       .mockResolvedValueOnce(json({ success: true, response: { newAccessToken: 'new' } }))
@@ -93,7 +94,7 @@ describe('access token reissue', () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ refreshToken: 'refresh' });
     expect(fetchMock.mock.calls[2][1].headers.get('Authorization')).toBe('new');
     expect(tokenStorage.getAccessToken()).toBe('new');
-    expect(authStore.getState()).toMatchObject({ accessToken: 'new', isAuthenticated: true });
+    expect(authStore.getState()).toMatchObject({ accessToken: 'new', isAuthenticated: true, sessionVersion });
   });
 
   it('shares a pending reissue for simultaneous expired requests', async () => {

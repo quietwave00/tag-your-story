@@ -6,7 +6,7 @@
   --color-muted: #737373;
   --color-border: #1a1a1a;
   --color-line-soft: #d1d1d1;
-  --color-skeleton: #e4e4e4;
+  --color-skeleton: rgb(220 220 220 / 55%);
   --color-paper: #e9e9e9;
   --color-invert: #0a0a0a;
   --color-invert-text: #f2f2f2;
@@ -76,20 +76,20 @@ body.has-artwork-ambient .app-main {
 }
 
 body:has(.tracks-page)::after,
+body:has(.home-page)::after,
+body:has(.my-page)::after,
 body:has(.app-shell--scrolled)::after {
   background: none;
   opacity: 0;
 }
 
 body:has(.track-detail-page)::after,
-body:has(.catalog-subject-page)::after,
-body:has(.board-detail-page)::after {
+body:has(.catalog-subject-page)::after {
   opacity: 0.28;
 }
 
 body:has(.app-shell--scrolled):has(.track-detail-page)::after,
-body:has(.app-shell--scrolled):has(.catalog-subject-page)::after,
-body:has(.app-shell--scrolled):has(.board-detail-page)::after {
+body:has(.app-shell--scrolled):has(.catalog-subject-page)::after {
   opacity: 0;
 }
 
@@ -139,9 +139,10 @@ a:active {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: clamp(18px, 3vw, 36px);
+  gap: clamp(20px, 3vw, 40px);
   width: 100%;
-  padding: 24px max(var(--space-page), calc((100% - var(--content-max)) / 2)) 16px;
+  min-height: 68px;
+  padding: 14px max(var(--space-page), calc((100% - var(--content-max)) / 2));
 }
 
 .app-header::before {
@@ -165,7 +166,7 @@ a:active {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  min-height: 58px;
+  min-height: 40px;
   font-family: var(--font-display);
   font-size: clamp(30px, 4.8vw, 62px);
   font-weight: 760;
@@ -175,7 +176,7 @@ a:active {
 }
 
 .image-brand {
-  width: clamp(156px, 17vw, 196px);
+  width: clamp(118px, 12vw, 140px);
 }
 
 .brand-logo {
@@ -194,37 +195,51 @@ a:active {
   flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 2px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 640;
-  text-transform: uppercase;
+  gap: 12px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 1;
 }
 
 .app-nav-primary,
 .app-nav-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+}
+
+.app-nav-actions {
+  gap: 6px;
 }
 
 .nav-link,
 .nav-action,
 .notification-trigger {
-  min-height: 42px;
-  min-width: 72px;
-  padding: 14px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 999px;
   background: transparent;
   color: var(--color-muted);
   cursor: pointer;
-  font-weight: 640;
+  font-weight: 560;
+  line-height: 1;
   text-align: center;
+  white-space: nowrap;
   transition:
-    color 220ms linear,
-    background-color 220ms linear,
-    filter 420ms linear;
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.app-header .nav-link:focus-visible,
+.app-header .notification-trigger:focus-visible {
+  outline: 2px solid var(--color-muted);
+  outline-offset: 2px;
 }
 
 .language-switcher {
@@ -258,14 +273,14 @@ a:active {
 
 .nav-link.active {
   color: var(--color-text);
+  font-weight: 680;
   text-decoration: none;
 }
 
 .nav-account {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  text-transform: none;
+  padding: 4px 14px 4px 4px;
+  color: var(--color-text);
 }
 
 .nav-account > span:last-child {
@@ -275,23 +290,11 @@ a:active {
   white-space: nowrap;
 }
 
-.nav-account:hover .user-avatar,
-.nav-account:focus-visible .user-avatar {
-  background: var(--color-bg);
-  color: var(--color-text);
-}
-
 .nav-link.nav-login {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: auto;
-  min-height: 32px;
-  margin-left: 6px;
-  padding: 8px 9px;
+  margin-left: 4px;
+  padding: 0 18px;
   background: var(--color-invert);
   color: var(--color-invert-text);
-  line-height: 1;
 }
 
 .nav-link.nav-login.active {
@@ -299,15 +302,14 @@ a:active {
 }
 
 .nav-link.nav-login:hover {
-  background: var(--color-muted);
-  color: var(--color-bg);
+  background: color-mix(in srgb, var(--color-invert) 82%, var(--color-bg));
+  color: var(--color-invert-text);
 }
 
 .nav-link:hover,
 .nav-action:hover {
-  background: var(--color-invert);
-  color: var(--color-invert-text);
-  filter: blur(0.7px);
+  background: rgb(10 10 10 / 6%);
+  color: var(--color-text);
 }
 
 .app-main {
@@ -569,10 +571,9 @@ button:disabled {
   }
 
   .app-header {
-    align-items: stretch;
-    flex-direction: column;
     gap: 12px;
-    padding-top: 22px;
+    min-height: 56px;
+    padding-block: 10px;
   }
 
   .brand {
@@ -580,7 +581,7 @@ button:disabled {
   }
 
   .image-brand {
-    width: 168px;
+    width: 104px;
   }
 
   .app-nav {
@@ -590,26 +591,37 @@ button:disabled {
 
   .app-nav-primary,
   .app-nav-actions {
-    gap: 0;
+    gap: 2px;
   }
 
   .app-nav-actions {
-    flex-wrap: wrap;
     justify-content: flex-end;
   }
 
   .nav-link,
   .nav-action,
   .notification-trigger {
-    min-width: auto;
-    padding-block: 14px;
-    padding-inline: 6px;
-    font-size: 10px;
+    min-height: 34px;
+    padding-inline: 10px;
+    font-size: 13px;
   }
 
-  .nav-login {
+  .nav-link.nav-login {
     margin-left: 2px;
-    padding-inline: 10px;
+    padding-inline: 14px;
+  }
+
+  .nav-account {
+    padding: 3px;
+  }
+
+  .nav-account > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .language-switcher {
@@ -628,11 +640,22 @@ button:disabled {
 }
 
 @media (max-width: 440px) {
-  .app-nav {
-    flex-wrap: wrap;
+  .app-header {
+    gap: 8px;
   }
 
-  .app-nav-actions {
-    flex: 1 1 auto;
+  .image-brand {
+    width: 88px;
+  }
+
+  .nav-link,
+  .nav-action,
+  .notification-trigger {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .nav-link.nav-login {
+    padding-inline: 12px;
   }
 }

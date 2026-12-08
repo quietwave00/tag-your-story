@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import GoogleLoginButton from '../features/auth/GoogleLoginButton.jsx';
@@ -7,12 +7,14 @@ import { authService, getOAuthAuthorizationUrl } from '../services/authService.j
 import { authStore, useAuthStore } from '../store/authStore.js';
 import { routes } from '../utils/routes.js';
 import { tokenStorage } from '../utils/tokenStorage.js';
+import { getLoginReturnTarget, loginReturnStorage } from '../utils/loginReturnTo.js';
 import '../styles/auth.css';
 
 export default function LoginPage() {
   const { t } = useTranslation('auth');
   const navigate = useNavigate();
   const location = useLocation();
+  const returnTarget = useMemo(() => getLoginReturnTarget(location.state?.loginReturnTo), [location.state?.loginReturnTo]);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,12 +27,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate(routes.home, { replace: true });
+      loginReturnStorage.clear();
+      navigate(returnTarget.path, { replace: true, state: returnTarget.state });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, returnTarget]);
 
   const handleGoogleLogin = () => {
     tokenStorage.prepareForLogin();
+    loginReturnStorage.save(returnTarget);
     window.location.assign(getOAuthAuthorizationUrl('google'));
   };
 
@@ -52,7 +56,8 @@ export default function LoginPage() {
         return;
       }
       authStore.setNickname(result?.nickname);
-      navigate(routes.home, { replace: true });
+      loginReturnStorage.clear();
+      navigate(returnTarget.path, { replace: true, state: returnTarget.state });
     } catch (error) {
       setErrorKey(getEmailAuthErrorKey(error, 'login'));
     } finally {

@@ -209,7 +209,7 @@ describe('screen catalog search', () => {
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     fireEvent.click(within(albums).getByRole('button', { name: 'Next page' }));
     expect(await within(albums).findByText('Next Album')).toBeInTheDocument();
-    expect(within(tracks).getByText('Song')).toBeInTheDocument();
+    expect(await within(tracks).findByText('Song')).toBeInTheDocument();
     expect(within(tracks).getByRole('button', { name: 'Next page' })).toBeDisabled();
     expect(screen.getByTestId('search-location')).toHaveTextContent('page=1');
     expect(screen.getByTestId('search-location')).toHaveTextContent('albumPage=2');

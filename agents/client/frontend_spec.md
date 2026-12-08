@@ -424,3 +424,8 @@ npm run build
 - token reissue 실패 시 로그아웃/인증 만료 흐름 확인
 - 댓글 작성/수정/삭제 후 pagination과 작성 가능 댓글 목록 갱신 확인
 - 파일 업로드/삭제 후 object URL revoke와 preview 표시 확인
+
+### 로그인 후 복귀 위치
+
+- 로그인 진입 시 `utils/loginReturnTo.js`의 `createLoginState`로 현재 URL과 화면 이동 state를 `loginReturnTo`에 전달한다. 일반 진입은 홈을 기본으로 한다.
+- LoginPage는 이메일 로그인 후 해당 위치로 복귀한다. Google OAuth의 외부 페이지 왕복에 필요한 위치만 같은 utils의 sessionStorage 어댑터로 보관하고 TokenPage에서 로그인 성공 후 해제한다. 내부 경로 검증은 같은 utils에 모으고 인증 화면으로의 복귀 반복을 차단한다. 서버의 OAuth redirect URL은 변경하지 않는다.

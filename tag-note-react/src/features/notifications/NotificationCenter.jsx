@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { notificationService } from '../../services/notificationService.js';
 import { notificationStore, useNotificationStore } from '../../store/notificationStore.js';
 import { useAuthStore } from '../../store/authStore.js';
-import { buildRoute } from '../../utils/routes.js';
 import '../../styles/notificationCenter.css';
 
 const PAGE_SIZE = 5;
@@ -38,7 +36,6 @@ function parseNotificationEvent(event) {
 
 export default function NotificationCenter() {
   const { t } = useTranslation(['community', 'common']);
-  const navigate = useNavigate();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const unreadCount = useNotificationStore((state) => state.unreadCount);
   const [isOpen, setIsOpen] = useState(false);
@@ -165,7 +162,7 @@ export default function NotificationCenter() {
     }
   };
 
-  const moveToNotification = async (notification) => {
+  const markNotificationRead = async (notification) => {
     if (notification.notificationId) {
       await notificationService.setAsRead(notification.notificationId);
     }
@@ -175,8 +172,6 @@ export default function NotificationCenter() {
         item.notificationId === notification.notificationId ? { ...item, isRead: true, read: true } : item,
       ),
     );
-    setIsOpen(false);
-    navigate(buildRoute.boardDetail(notification.contentId));
   };
 
   const handleAllRead = async () => {
@@ -227,7 +222,7 @@ export default function NotificationCenter() {
               <button
                 className={isRead ? 'notification-item read' : 'notification-item unread'}
                 key={notification.notificationId}
-                onClick={() => moveToNotification(notification)}
+                onClick={() => markNotificationRead(notification)}
                 type="button"
               >
                 {getNotificationMessage(notification, t)}
@@ -265,7 +260,7 @@ export default function NotificationCenter() {
           <button
             className="notification-toast"
             key={id}
-            onClick={() => moveToNotification(notification)}
+            onClick={() => markNotificationRead(notification)}
             type="button"
           >
             <span>{getNotificationMessage(notification, t)}</span>

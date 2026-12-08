@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
 import { useTranslation } from 'react-i18next';
 import { neighborhood, TYPES } from './model.js';
+import { animateCamera } from './animateCamera.js';
 
-const colors = { SUBGENRE: '#516b60', INFLUENCES: '#85634d', FUSION: '#666083' };
+import { RELATION_STYLES, relationPoint, relationSteps } from './relationStyle.js';
 export default function GenreCanvas({ graph, positions, selected, types, onSelect, resetKey }) {
   const { t } = useTranslation('genres');
   const container = useRef(null), api = useRef(null);
   const [size, setSize] = useState({ width: 600, height: 500 });
   const [hover, setHover] = useState(null);
+  const [labelHovered, setLabelHovered] = useState(false);
   const labelRects = useRef([]), pointerStart = useRef(null);
   const highlighted = useMemo(() => neighborhood(graph, selected, types), [graph, selected, types]);
   const fitIds = useMemo(() => neighborhood(graph, selected, TYPES), [graph, selected]);
@@ -35,6 +37,7 @@ export default function GenreCanvas({ graph, positions, selected, types, onSelec
   useEffect(() => {
     let frame;
     let cancelled = false;
+    let cancelMove = () => {};
     frame = requestAnimationFrame(() => {
       const camera = api.current;
       if (!camera || cancelled) return;
@@ -50,22 +53,10 @@ export default function GenreCanvas({ graph, positions, selected, types, onSelec
       const width = 2 * Math.max(x - minX, maxX - x, 30);
       const height = 2 * Math.max(y - minY, maxY - y, 30);
       const zoom = Math.max(0.03, Math.min(focus ? 3 : 8, (size.width - 100) / width, (size.height - 100) / height));
-      const start = camera.centerAt();
-      const startZoom = camera.zoom();
-      const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750;
-      const started = performance.now();
-      function move(now) {
-        if (cancelled) return;
-        const progress = duration ? Math.min(1, (now - started) / duration) : 1;
-        const eased = progress * progress * (3 - 2 * progress);
-        camera.centerAt(start.x + (x - start.x) * eased, start.y + (y - start.y) * eased, 0);
-        camera.zoom(startZoom + (zoom - startZoom) * eased, 0);
-        if (progress < 1) frame = requestAnimationFrame(move);
-      }
-      frame = requestAnimationFrame(move);
+      cancelMove = animateCamera(camera, { x, y, zoom });
     });
     const element = container.current;
-    const stop = () => { cancelled = true; cancelAnimationFrame(frame); };
+    const stop = () => { cancelled = true; cancelAnimationFrame(frame); cancelMove(); };
     element.addEventListener('pointerdown', stop);
     element.addEventListener('wheel', stop, { passive: true });
     return () => { stop(); element.removeEventListener('pointerdown', stop); element.removeEventListener('wheel', stop); };
@@ -85,18 +76,20 @@ export default function GenreCanvas({ graph, positions, selected, types, onSelec
     const active = selected && (a.id === selected || b.id === selected);
     const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy) || 1;
     const nx = -dy / length, ny = dx / length;
-    ctx.strokeStyle = active ? colors[e.type] : selected ? '#e2e2e2' : '#ccc';
-    ctx.lineWidth = (active ? 1.5 : 0.6) / scale;
+    const style = RELATION_STYLES[e.type];
+    ctx.strokeStyle = active ? style.color : selected ? '#dedede' : `${style.color}b3`;
+    ctx.lineWidth = (active ? 2.2 : 1) / scale;
+    ctx.setLineDash(style.dash.map(value => value / scale));
     ctx.beginPath();
-    if (a.id === b.id) { ctx.arc(a.x + 12, a.y - 12, 15, 0, Math.PI * 1.8); ctx.stroke(); return; }
+    if (a.id === b.id) { ctx.arc(a.x + 12, a.y - 12, 15, 0, Math.PI * 1.8); ctx.stroke(); ctx.setLineDash([]); return; }
     const point = u => {
-      const wave = e.type === 'INFLUENCES' ? Math.sin(u * Math.PI * 12) * Math.sin(u * Math.PI) * 2 / scale : 0;
-      const offset = Math.sin(u * Math.PI) * e.bend + wave;
+      const { offset } = relationPoint(e.type, u, length, e.bend, scale);
       return [a.x + dx * u + nx * offset, a.y + dy * u + ny * offset];
     };
-    const steps = e.type === 'INFLUENCES' && active ? 48 : 16;
+    const steps = relationSteps(e.type, length * scale);
     for (let i = 0; i <= steps; i++) { const [x, y] = point(i / steps); if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
     ctx.stroke();
+    ctx.setLineDash([]);
     if (active || scale > 1.3) {
       const u = Math.max(0.5, 1 - (b.radius + 4 / scale) / length);
       const [x, y] = point(u), [px, py] = point(Math.max(0, u - 0.02));
@@ -132,15 +125,24 @@ export default function GenreCanvas({ graph, positions, selected, types, onSelec
       ctx.fillStyle = selected && !highlighted.has(n.id) ? '#999' : '#171717'; ctx.textBaseline = 'middle'; ctx.fillText(n.name, x, n.y);
     }
   }
-  return <div className="genre-canvas" ref={container} role="group" aria-label={t('canvas')}
+  function labelAt(clientX, clientY) {
+    const bounds = container.current.getBoundingClientRect();
+    const x = clientX - bounds.left, y = clientY - bounds.top;
+    return labelRects.current.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  }
+  function updateLabelPointer(event) {
+    setLabelHovered(event.target.tagName === 'CANVAS' && event.buttons === 0 && Boolean(labelAt(event.clientX, event.clientY)));
+  }
+  return <div className={`genre-canvas${labelHovered ? ' genre-canvas--label-hovered' : ''}`} ref={container} role="group" aria-label={t('canvas')}
+    onPointerMoveCapture={updateLabelPointer}
+    onPointerUpCapture={updateLabelPointer}
+    onPointerLeave={() => setLabelHovered(false)}
     onPointerDownCapture={e => { pointerStart.current = { x: e.clientX, y: e.clientY }; }}
     onClickCapture={e => {
       if (e.target.tagName !== 'CANVAS') return;
       const start = pointerStart.current;
       if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
-      const bounds = container.current.getBoundingClientRect();
-      const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
-      const hit = labelRects.current.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      const hit = labelAt(e.clientX, e.clientY);
       if (hit) { e.stopPropagation(); onSelect(hit.id); }
     }}>
     <div aria-hidden="true"><ForceGraph2D ref={api} width={size.width} height={size.height} graphData={data}

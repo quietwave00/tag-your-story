@@ -3,21 +3,13 @@
   "sectionNavigation": "마이 페이지 메뉴",
   "sections": {
     "tags": "내가 쓴 태그",
-    "likes": "내가 좋아요한 글",
     "settings": "설정",
     "account": "계정"
   },
   "tags": {
     "description": "음악에 남긴 태그를 모아 보는 공간입니다.",
-    "unavailable": "내 태그 목록은 준비 중입니다."
-  },
-  "likes": {
-    "description": "마음에 남아 좋아요한 글을 다시 읽어보세요.",
-    "loading": "좋아요한 글을 불러오는 중입니다.",
-    "failed": "좋아요한 글을 불러오지 못했습니다.",
-    "empty": "아직 좋아요한 글이 없습니다.",
-    "previous": "이전",
-    "next": "다음"
+    "unavailable": "내 태그 목록은 준비 중입니다.",
+    "exploreDescription": "나만의 태그를 모아볼 수 있도록 준비하고 있어요. 새로운 장르부터 발견해 보세요."
   },
   "settings": {
     "description": "보이는 이름을 바꿀 수 있습니다.",
@@ -42,5 +34,12 @@
     "confirm": "탈퇴하기",
     "processing": "처리 중...",
     "withdrawFailed": "탈퇴 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."
-  }
+  },
+  "profile": {
+    "label": "마이페이지",
+    "description": "발견한 음악, 오래 남을 취향.",
+    "edit": "프로필 편집",
+    "library": "라이브러리 · 계정"
+  },
+  "explore": "장르 둘러보기"
 }

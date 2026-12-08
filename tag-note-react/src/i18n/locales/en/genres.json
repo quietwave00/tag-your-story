@@ -17,9 +17,9 @@
     "FUSION": "Fusion"
   },
   "legendText": {
-    "SUBGENRE": "Parent → subgenre",
-    "INFLUENCES": "Influence source → recipient",
-    "FUSION": "Ingredient → fusion"
+    "SUBGENRE": "A → B: B is a more specific genre within A.",
+    "INFLUENCES": "A → B: A influenced the music of B. This does not mean B is a subgenre of A.",
+    "FUSION": "A → B: A is one of the ingredient genres that combined to form B."
   },
   "groups": {
     "SUBGENRE": {
@@ -40,6 +40,8 @@
   "retry": "Try again",
   "partial": "This is a partial collection. Some genres or relationships may be missing.",
   "invalidNode": "This genre is not in the current snapshot. Showing the full map.",
+  "previewMissing": "This genre is missing from the current map. The tag and map versions may differ.",
+  "previewFullMap": "Open full map",
   "empty": "This snapshot has no genres.",
   "totals": "{{nodes}} genres · {{edges}} relationships",
   "neighbors": "Connected genres: {{visible}} / {{total}}",
@@ -58,5 +60,11 @@
   "version": "Snapshot version",
   "collected": "Collected at",
   "scope": "Collection scope / status",
-  "components": "Connected groups: {{count}} · Genres without connections: {{isolated}}"
+  "components": "Connected groups: {{count}} · Genres without connections: {{isolated}}",
+  "legendTitle": {
+    "SUBGENRE": "Subgenre · solid teal",
+    "INFLUENCES": "Musical influence · terracotta wave",
+    "FUSION": "Genre fusion · slate blue dashes"
+  },
+  "legendNote": "The arrowhead points to B. Line shapes indicate relationship types, not strength or similarity. Select a genre to emphasize its direct connections."
 }

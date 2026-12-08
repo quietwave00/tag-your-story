@@ -44,7 +44,7 @@ class RedisSearchKeywordTrackerTest {
         tuples.add(new DefaultTypedTuple<>("rock", 10.0));
         tuples.add(new DefaultTypedTuple<>("pop", 9.0));
         when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
-        when(zSetOperations.reverseRangeWithScores("search_keyword:", 0, 4)).thenReturn(tuples);
+        when(zSetOperations.reverseRangeWithScores("search_keyword:", 0, 9)).thenReturn(tuples);
 
         List<String> result = searchKeywordTracker.getTopSearchKeywordList();
 

@@ -1,8 +1,9 @@
+import SaveToTagsButton from '../features/userTagCollections/SaveToTagsButton.jsx';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/common/BackButton.jsx';
-import SubjectTags from '../components/catalog/SubjectTags.jsx';
+import SubjectGenreTags from '../features/genreGraph/SubjectGenreTags.jsx';
 import useDetailScrollTop from '../hooks/useDetailScrollTop.js';
 import useArtworkAmbient from '../hooks/useArtworkAmbient.js';
 import useSubjectTags from '../hooks/useSubjectTags.js';
@@ -17,6 +18,12 @@ const RELEASE_TYPES = ['ALL', 'SINGLE_EP', 'ALBUM', 'COMPILATION'];
 const INITIAL_RELEASE_PAGES = { ALL: 1, SINGLE_EP: 1, ALBUM: 1, COMPILATION: 1 };
 const hasImage = (url) => url && url !== 'NO_IMAGE';
 const hasReleaseType = (releaseType) => releaseType && releaseType !== 'ALL' && RELEASE_TYPES.includes(releaseType);
+
+function getReleaseRowLabel(item, t) {
+  const releaseTypeName = hasReleaseType(item.releaseType) ? t(`subject.releaseTypeNames.${item.releaseType}`) : null;
+  const details = [item.releaseDate, releaseTypeName].filter(Boolean).join(' · ');
+  return [item.title, details].filter(Boolean).join(' ');
+}
 
 function waitForIndex(signal) {
   return new Promise((resolve, reject) => {
@@ -147,7 +154,7 @@ export default function CatalogSubjectPage({ type }) {
             </div>
             <div className="catalog-subject-info">
               <p className="catalog-subject-kicker">{t(`search.sections.${type}`)}</p>
-              <h1>{type === 'ARTIST' ? currentDetail.name : currentDetail.title}</h1>
+              <h1 className={type === 'ALBUM' ? 'catalog-album-title' : undefined}>{type === 'ARTIST' ? currentDetail.name : currentDetail.title}</h1>
               {type === 'ARTIST' ? (
                 currentDetail.genres?.length > 0 ? <p className="catalog-subject-meta">{currentDetail.genres.join(' · ')}</p> : null
               ) : (
@@ -160,11 +167,12 @@ export default function CatalogSubjectPage({ type }) {
                   {currentDetail.totalTracks != null ? <p>{t('subject.trackCount', { count: currentDetail.totalTracks })}</p> : null}
                 </div>
               )}
+              {type === 'ALBUM' ? <SaveToTagsButton subjectType="ALBUM" spotifyId={spotifyId} /> : null}
             </div>
           </>
         ) : null}
       </section>
-      {type === 'ALBUM' ? <SubjectTags {...subjectTags} /> : null}
+      {type === 'ALBUM' ? <SubjectGenreTags key={spotifyId} {...subjectTags} /> : null}
       <section aria-labelledby="catalog-subject-list-title" className={!listLoading && !listError ? 'catalog-subject-list-section catalog-subject-list-section--ready' : 'catalog-subject-list-section'}>
         <h2 id="catalog-subject-list-title">{t(type === 'ARTIST' ? 'subject.albums' : 'subject.tracks')}</h2>
         {type === 'ARTIST' ? (
@@ -195,9 +203,9 @@ export default function CatalogSubjectPage({ type }) {
             {list.items.map((item, index) => (
               <li key={item.spotifyId}>
                 {type === 'ARTIST' ? (
-                  <button className="catalog-subject-row" onClick={() => navigate(buildRoute.albumDetail(item.spotifyId, item.title), { state: createDetailNavigationState(location) })} type="button">
+                  <button aria-label={getReleaseRowLabel(item, t)} className="catalog-subject-row" onClick={() => navigate(buildRoute.albumDetail(item.spotifyId, item.title), { state: createDetailNavigationState(location) })} type="button">
                     {hasImage(item.imageUrl) ? <img alt="" src={item.imageUrl} /> : <span aria-hidden="true" className="catalog-subject-image-empty" />}
-                    <span className="catalog-subject-row-text"><strong>{item.title}</strong>{item.releaseDate || hasReleaseType(item.releaseType) ? <small>{item.releaseDate}{item.releaseDate && hasReleaseType(item.releaseType) ? ' · ' : null}{hasReleaseType(item.releaseType) ? t(`subject.releaseTypeNames.${item.releaseType}`) : null}</small> : null}</span>
+                    <span className="catalog-subject-row-text"><strong>{item.title}</strong>{item.releaseDate || hasReleaseType(item.releaseType) ? <>{' '}<small>{item.releaseDate}{item.releaseDate && hasReleaseType(item.releaseType) ? ' · ' : null}{hasReleaseType(item.releaseType) ? t(`subject.releaseTypeNames.${item.releaseType}`) : null}</small></> : null}</span>
                   </button>
                 ) : (
                   <button className="catalog-subject-row catalog-subject-row--track" onClick={() => navigate(buildRoute.trackDetail(item.spotifyId, item.title), { state: createDetailNavigationState(location) })} type="button">

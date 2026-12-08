@@ -3,21 +3,13 @@
   "sectionNavigation": "My page sections",
   "sections": {
     "tags": "My tags",
-    "likes": "Liked notes",
     "settings": "Settings",
     "account": "Account"
   },
   "tags": {
     "description": "A place for the tags you add to music.",
-    "unavailable": "Your tag collection is coming soon."
-  },
-  "likes": {
-    "description": "Revisit the notes you liked.",
-    "loading": "Loading liked notes.",
-    "failed": "We could not load your liked notes.",
-    "empty": "You have not liked any notes yet.",
-    "previous": "Previous",
-    "next": "Next"
+    "unavailable": "Your tag collection is coming soon.",
+    "exploreDescription": "Your personal tag collection is on its way. Discover a new genre in the meantime."
   },
   "settings": {
     "description": "Change the name shown to others.",
@@ -42,5 +34,12 @@
     "confirm": "Delete account",
     "processing": "Processing...",
     "withdrawFailed": "We could not delete your account. Try again shortly."
-  }
+  },
+  "profile": {
+    "label": "My page",
+    "description": "Music you discover. Taste you keep.",
+    "edit": "Edit profile",
+    "library": "Library & account"
+  },
+  "explore": "Explore genres"
 }

@@ -13,10 +13,14 @@ function getLeafKeys(value, prefix = '') {
   });
 }
 
+function getBaseKeys(resource) {
+  return [...new Set(getLeafKeys(resource).map((key) => key.replace(/_(one|other)$/, '')))].sort();
+}
+
 describe('translation resources', () => {
   it.each(namespaces)('has matching keys for the %s namespace', (namespace) => {
-    expect(getLeafKeys(resources.ko[namespace]).sort()).toEqual(
-      getLeafKeys(resources.en[namespace]).sort(),
+    expect(getBaseKeys(resources.ko[namespace])).toEqual(
+      getBaseKeys(resources.en[namespace]),
     );
   });
 });

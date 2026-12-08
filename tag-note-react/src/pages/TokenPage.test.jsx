@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { authStore } from '../store/authStore.js';
 import i18n from '../i18n/index.js';
+import { loginReturnStorage } from '../utils/loginReturnTo.js';
 import { tokenStorage } from '../utils/tokenStorage.js';
 import { accountService } from '../services/accountService.js';
 import TokenPage from './TokenPage.jsx';
@@ -17,6 +18,7 @@ function renderAt(path) {
         <Route path="/nickname" element={<NicknamePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<p>Home destination</p>} />
+        <Route path="/album/:id/:slug" element={<p>Original album destination</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -25,6 +27,7 @@ function renderAt(path) {
 beforeEach(async () => {
   authStore.clear();
   localStorage.clear();
+  sessionStorage.clear();
   await i18n.changeLanguage('en');
   ['Authorization', 'RefreshToken', 'Pending'].forEach((name) => {
     document.cookie = `${name}=; max-age=0; path=/`;
@@ -51,6 +54,17 @@ describe('OAuth 콜백', () => {
     expect(authStore.getState().nickname).toBe('GoogleListener');
     expect(tokenStorage.getRefreshToken()).toBe('refresh-token');
     expect(accountService.getMe).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])('returns Google login to the saved album even when profile lookup fails: %s', async (profileFails) => {
+    loginReturnStorage.save({ path: '/album/id/title?view=tracks#top', state: { fromSearch: '/search' } });
+    vi.spyOn(accountService, 'getMe').mockImplementation(() => profileFails
+      ? Promise.reject(new Error('offline')) : Promise.resolve({ nickname: 'Listener' }));
+    document.cookie = 'Authorization=Bearer%20access-token; path=/';
+    document.cookie = 'RefreshToken=Bearer%20refresh-token; path=/';
+    renderAt('/token');
+    expect(await screen.findByText('Original album destination')).toBeInTheDocument();
+    expect(loginReturnStorage.read().path).toBe('/');
   });
 
   it('프로필 조회가 실패해도 이전 계정의 닉네임을 표시하지 않는다', async () => {

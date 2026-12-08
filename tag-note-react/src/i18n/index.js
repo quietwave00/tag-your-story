@@ -1,17 +1,17 @@
+import userTagsEn from './locales/en/userTags.json';
+import userTagsKo from './locales/ko/userTags.json';
 import genresEn from './locales/en/genres.json';
 import genresKo from './locales/ko/genres.json';
 import i18n from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 import authEn from './locales/en/auth.json';
-import boardsEn from './locales/en/boards.json';
 import commonEn from './locales/en/common.json';
 import communityEn from './locales/en/community.json';
 import homeEn from './locales/en/home.json';
 import myPageEn from './locales/en/myPage.json';
 import tracksEn from './locales/en/tracks.json';
 import authKo from './locales/ko/auth.json';
-import boardsKo from './locales/ko/boards.json';
 import commonKo from './locales/ko/common.json';
 import communityKo from './locales/ko/community.json';
 import homeKo from './locales/ko/home.json';
@@ -23,27 +23,27 @@ import {
   getBaseLanguage,
 } from './languages.js';
 
-export const namespaces = ['common', 'auth', 'home', 'tracks', 'boards', 'community', 'myPage', 'genres'];
+export const namespaces = ['common', 'auth', 'home', 'tracks', 'community', 'myPage', 'genres', 'userTags'];
 
 export const resources = {
   en: {
+    userTags: userTagsEn,
     genres: genresEn,
     common: commonEn,
     auth: authEn,
     home: homeEn,
     myPage: myPageEn,
     tracks: tracksEn,
-    boards: boardsEn,
     community: communityEn,
   },
   ko: {
+    userTags: userTagsKo,
     genres: genresKo,
     common: commonKo,
     auth: authKo,
     home: homeKo,
     myPage: myPageKo,
     tracks: tracksKo,
-    boards: boardsKo,
     community: communityKo,
   },
 };

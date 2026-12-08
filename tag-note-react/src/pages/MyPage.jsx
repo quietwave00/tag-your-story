@@ -3,13 +3,21 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { accountService } from '../services/accountService.js';
 import { authService } from '../services/authService.js';
-import { likeService } from '../services/likeService.js';
 import { authStore, useAuthStore } from '../store/authStore.js';
-import { buildRoute, routes } from '../utils/routes.js';
+import { routes } from '../utils/routes.js';
+import UserAvatar from '../components/common/UserAvatar.jsx';
 import '../styles/myPage.css';
 
-const PAGE_SIZE = 8;
-const SECTIONS = ['tags', 'likes', 'settings', 'account'];
+const SECTIONS = ['tags', 'settings', 'account'];
+
+function SectionIcon({ section }) {
+  const paths = {
+    tags: 'M9 3 7 21M17 3l-2 18M3 9h18M2 15h18',
+    settings: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+    account: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6',
+  };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[section]} /></svg>;
+}
 
 export default function MyPage() {
   const { t } = useTranslation('myPage');
@@ -17,35 +25,19 @@ export default function MyPage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const displayNickname = useAuthStore((state) => state.nickname);
   const [section, setSection] = useState('tags');
-  const [likedPage, setLikedPage] = useState(1);
-  const [likedState, setLikedState] = useState({ items: [], totalCount: 0, loading: false, error: false });
   const [nickname, setNickname] = useState('');
   const [nicknameState, setNicknameState] = useState({ loading: false, error: '', saved: '' });
   const [accountState, setAccountState] = useState({ loading: false, error: '' });
   const [confirmWithdrawal, setConfirmWithdrawal] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated) navigate(routes.login, { replace: true });
-  }, [isAuthenticated, navigate]);
-
-  useEffect(() => {
-    if (!isAuthenticated || section !== 'likes') return undefined;
-    let current = true;
-    likeService.getMyLikedBoards(likedPage)
-      .then((response) => {
-        if (current) setLikedState({ items: response?.items ?? [], totalCount: response?.totalCount ?? 0, loading: false, error: false });
-      })
-      .catch(() => {
-        if (current) setLikedState({ items: [], totalCount: 0, loading: false, error: true });
-      });
-    return () => { current = false; };
-  }, [isAuthenticated, section, likedPage]);
+    if (!isAuthenticated && !accountState.loading) navigate(routes.login, { replace: true });
+  }, [accountState.loading, isAuthenticated, navigate]);
 
   if (!isAuthenticated) return null;
 
   const selectSection = (next) => {
     if (next === section) return;
-    if (next === 'likes') setLikedState((previous) => ({ ...previous, loading: true, error: false }));
     setSection(next);
     setConfirmWithdrawal(false);
   };
@@ -96,77 +88,53 @@ export default function MyPage() {
     }
   };
 
-  const totalPages = Math.ceil(likedState.totalCount / PAGE_SIZE);
-
   return (
     <section className="my-page" aria-labelledby="my-page-title">
       <header className="my-page-header">
-        <h1 id="my-page-title">{displayNickname || t('accountFallback')}</h1>
+        <div className="my-page-profile">
+          <UserAvatar name={displayNickname || t('accountFallback')} />
+          <div className="my-page-profile-copy">
+            <p className="my-page-eyebrow">{t('profile.label')}</p>
+            <h1 id="my-page-title">{displayNickname || t('accountFallback')}</h1>
+          </div>
+        </div>
+        <button className="my-page-edit-profile" onClick={() => selectSection('settings')} type="button">
+          <SectionIcon section="settings" />{t('profile.edit')}
+        </button>
       </header>
 
       <div className="my-page-layout">
         <nav aria-label={t('sectionNavigation')} className="my-page-nav">
           {SECTIONS.map((item) => (
             <button aria-current={section === item ? 'page' : undefined} className="my-page-nav-item" key={item} onClick={() => selectSection(item)} type="button">
+              <SectionIcon section={item} />
               <span>{t(`sections.${item}`)}</span>
+              <span className="my-page-nav-arrow" aria-hidden="true">›</span>
             </button>
           ))}
         </nav>
 
         <div className="my-page-panel">
           {section === 'tags' ? (
-            <section aria-labelledby="my-tags-title">
-              <h2 id="my-tags-title">{t('sections.tags')}</h2>
-              <p className="my-page-description">{t('tags.description')}</p>
-              <div className="my-page-empty" role="status">
-                <span aria-hidden="true" className="my-page-empty-mark">#</span>
-                <p>{t('tags.unavailable')}</p>
+            <section aria-label={t('sections.tags')}>
+              <div className="my-page-empty">
+                <span aria-hidden="true" className="my-page-empty-mark"><SectionIcon section="tags" /></span>
+                <div className="my-page-empty-copy">
+                  <p>{t('tags.unavailable')}</p>
+                  <span className="my-page-empty-description">{t('tags.exploreDescription')}</span>
+                  <Link className="my-page-explore" to={routes.genres}>{t('explore')}<span aria-hidden="true">↗</span></Link>
+                </div>
               </div>
-            </section>
-          ) : null}
-
-          {section === 'likes' ? (
-            <section aria-labelledby="my-likes-title">
-              <h2 id="my-likes-title">{t('sections.likes')}</h2>
-              <p className="my-page-description">{t('likes.description')}</p>
-              {likedState.loading ? (
-                <div className="my-page-liked-list my-page-liked-skeleton" role="status">
-                  <span className="visually-hidden">{t('likes.loading')}</span>
-                  {[0, 1, 2].map((index) => (
-                    <div aria-hidden="true" className="my-page-liked-item" key={index}><span className="skeleton-block" /><span className="skeleton-block" /></div>
-                  ))}
-                </div>
-              ) : null}
-              {!likedState.loading && likedState.error ? <p className="my-page-message" role="alert">{t('likes.failed')}</p> : null}
-              {!likedState.loading && !likedState.error && likedState.items.length === 0 ? <p className="my-page-empty">{t('likes.empty')}</p> : null}
-              {!likedState.loading && !likedState.error && likedState.items.length > 0 ? (
-                <div className="my-page-liked-list">
-                  {likedState.items.map((item) => (
-                    <Link className="my-page-liked-item" key={item.boardId} to={buildRoute.boardDetail(item.boardId)}>
-                      <span className="my-page-liked-author">{item.author}</span>
-                      <span className="my-page-liked-content">{item.content}</span>
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
-              {!likedState.loading && !likedState.error && totalPages > 1 ? (
-                <div className="my-page-pagination">
-                  <button disabled={likedPage === 1} onClick={() => { setLikedState((previous) => ({ ...previous, loading: true })); setLikedPage(likedPage - 1); }} type="button">{t('likes.previous')}</button>
-                  <span>{likedPage} / {totalPages}</span>
-                  <button disabled={likedPage >= totalPages} onClick={() => { setLikedState((previous) => ({ ...previous, loading: true })); setLikedPage(likedPage + 1); }} type="button">{t('likes.next')}</button>
-                </div>
-              ) : null}
             </section>
           ) : null}
 
           {section === 'settings' ? (
             <section aria-labelledby="my-settings-title">
               <h2 id="my-settings-title">{t('sections.settings')}</h2>
-              <p className="my-page-description">{t('settings.description')}</p>
               <form className="my-page-form" onSubmit={saveNickname}>
                 <label htmlFor="my-page-nickname">{t('settings.nickname')}</label>
-                <input autoComplete="nickname" id="my-page-nickname" maxLength={20} onChange={(event) => setNickname(event.target.value)} value={nickname} />
-                <p className="my-page-hint">{t('settings.hint')}</p>
+                <input aria-describedby="my-page-nickname-hint" aria-invalid={Boolean(nicknameState.error)} autoComplete="nickname" id="my-page-nickname" maxLength={20} placeholder={displayNickname || t('accountFallback')} onChange={(event) => setNickname(event.target.value)} value={nickname} />
+                <p className="my-page-hint" id="my-page-nickname-hint">{t('settings.hint')}</p>
                 {nicknameState.error ? <p className="my-page-error" role="alert">{t(`settings.${nicknameState.error}`)}</p> : null}
                 {nicknameState.saved ? <p className="my-page-success" role="status">{t('settings.saved', { nickname: nicknameState.saved })}</p> : null}
                 <button className="my-page-primary" disabled={nicknameState.loading || !nickname.trim()} type="submit">{nicknameState.loading ? t('settings.saving') : t('settings.save')}</button>
@@ -177,7 +145,6 @@ export default function MyPage() {
           {section === 'account' ? (
             <section aria-labelledby="my-account-title">
               <h2 id="my-account-title">{t('sections.account')}</h2>
-              <p className="my-page-description">{t('account.description')}</p>
               <div className="my-page-account-action">
                 <div><h3>{t('account.logout')}</h3><p>{t('account.logoutDescription')}</p></div>
                 <button disabled={accountState.loading} onClick={logout} type="button">{t('account.logout')}</button>

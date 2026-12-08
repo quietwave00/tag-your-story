@@ -333,7 +333,7 @@ html:has(.tracks-page)::-webkit-scrollbar-thumb:hover {
   transition: opacity 220ms ease;
 }
 
-.catalog-artist-card:hover .catalog-artist-image,
+button.catalog-artist-card:hover .catalog-artist-image,
 .catalog-artist-card:focus-visible .catalog-artist-image {
   opacity: 0.65;
 }
@@ -426,18 +426,18 @@ html:has(.tracks-page)::-webkit-scrollbar-thumb:hover {
   transition: filter 700ms ease, background-color 240ms ease, color 240ms ease;
 }
 
-.track-card:hover,
+button.track-card:hover,
 .track-card:focus-visible {
   background: var(--color-invert);
   color: var(--color-invert-text);
   filter: blur(1px);
 }
 
-.track-card:hover .track-image {
+button.track-card:hover .track-image {
   filter: grayscale(1) contrast(1.35);
 }
 
-.track-card:hover .track-meta-label {
+button.track-card:hover .track-meta-label {
   color: #a3a3a3;
 }
 

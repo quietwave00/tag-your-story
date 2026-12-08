@@ -1,10 +1,18 @@
+import { authStore } from '../store/authStore.js';
+import { userTagCollectionService } from '../services/userTagCollectionService.js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n from '../i18n/index.js';
 import { catalogDetailService } from '../services/catalogDetailService.js';
 import { catalogSubjectTagsService } from '../services/catalogSubjectTagsService.js';
+import * as genreGraphService from '../services/genreGraphService.js';
+import { clearGenreGraphCache } from '../features/genreGraph/graphCache.js';
+import { LAYOUT_VERSION } from '../features/genreGraph/layoutSnapshot.js';
+
 import CatalogSubjectPage from './CatalogSubjectPage.jsx';
+
+vi.mock('../features/genreGraph/GenreCanvas.jsx', () => ({ default: () => <div data-testid="preview-canvas" /> }));
 
 function CurrentPath() {
   const location = useLocation();
@@ -27,13 +35,33 @@ function renderSubject(path, type) {
 }
 
 beforeEach(async () => {
+  clearGenreGraphCache();
+  vi.spyOn(genreGraphService, 'loadGenreGraph').mockResolvedValue({ schemaVersion: 1, graphVersion: 'v1', completeness: 'COMPLETE', nodes: [{ id: 'musicbrainz:genre:album', name: 'Album graph genre' }], edges: [], layout: { graphVersion: 'v1', layoutVersion: LAYOUT_VERSION, positions: [{ id: 'musicbrainz:genre:album', x: 0, y: 0 }] } });
   await i18n.changeLanguage('en');
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.spyOn(catalogSubjectTagsService, 'load').mockResolvedValue({ systemTags: [], previewTags: [{ name: 'Ambient', source: 'LASTFM' }], tagDisplayStatus: 'PREVIEW' });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clearGenreGraphCache(); vi.restoreAllMocks(); });
 
 describe('Catalog subject pages', () => {
+  it('opens album confirmed tags locally without another import or tag lookup', async () => {
+    vi.spyOn(catalogDetailService, 'getAlbum').mockResolvedValue({ spotifyId: 'album-1', title: 'Example Album' });
+    vi.spyOn(catalogDetailService, 'getAllAlbumTracks').mockResolvedValue({ items: [], totalCount: 0 });
+    catalogSubjectTagsService.load.mockResolvedValue({ tagDisplayStatus: 'CONFIRMED', systemTags: [
+      { tagId: 1, name: 'Album tag', tagType: 'UNCLASSIFIED', origin: 'ALBUM', genreGraphNodeId: 'musicbrainz:genre:album' },
+      { tagId: 2, name: 'Plain genre', tagType: 'GENRE' },
+    ] });
+    renderSubject('/album/album-1/example-album', 'ALBUM');
+    const button = await screen.findByRole('button', { name: 'Album tag' });
+    expect(genreGraphService.loadGenreGraph).not.toHaveBeenCalled();
+    expect(screen.getByText('Plain genre')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Plain genre' })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByRole('dialog', { name: 'Album graph genre' })).toBeInTheDocument();
+    expect(catalogSubjectTagsService.load).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'Example Album' })).toBeInTheDocument();
+  });
+
   it('shows artwork and row shaped skeletons while an artist loads', () => {
     vi.spyOn(catalogDetailService, 'getArtist').mockReturnValue(new Promise(() => {}));
     vi.spyOn(catalogDetailService, 'getArtistAlbums').mockReturnValue(new Promise(() => {}));
@@ -75,7 +103,7 @@ describe('Catalog subject pages', () => {
       items: Array.from({ length: page === 1 ? 10 : 1 }, (_, index) => ({
         spotifyId: `${releaseType.toLowerCase()}-${(page - 1) * 10 + index + 1}`,
         title: `${releaseType === 'SINGLE_EP' ? 'Single' : 'Album'} ${(page - 1) * 10 + index + 1}`,
-        releaseType,
+        releaseType: releaseType === 'ALL' ? 'ALBUM' : releaseType,
       })),
       totalCount: 11, classificationComplete: true,
     }));
@@ -117,7 +145,7 @@ describe('Catalog subject pages', () => {
     expect(await screen.findByText('First Track')).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('.catalog-subject-hero')).toHaveClass('catalog-subject-hero--ready'));
     expect(document.querySelector('.catalog-subject-track-number')).toHaveTextContent('1');
-    expect(screen.getByText('2:05')).toBeInTheDocument();
+    expect(screen.getAllByText('2:05')).toHaveLength(12);
     expect(getAllAlbumTracks).toHaveBeenCalledWith('album-1', expect.any(AbortSignal));
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
     expect(screen.getByText('Track 11')).toBeInTheDocument();
@@ -185,5 +213,30 @@ describe('Catalog subject pages', () => {
 
     expect(await screen.findByText('Path: /album/album-1/correct-album')).toBeInTheDocument();
     expect(getAlbum).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('album-only collection entry integration', () => {
+  it.each(['ALBUM', 'ARTIST'])('exposes collection save only for albums: %s', async (type) => {
+    authStore.setAccessToken('token');
+    vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function () { this.setAttribute('open', ''); });
+    vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function () { this.removeAttribute('open'); });
+    vi.spyOn(catalogDetailService, 'getAlbum').mockResolvedValue({ spotifyId: 'album-1', title: 'Album' });
+    vi.spyOn(catalogDetailService, 'getAllAlbumTracks').mockResolvedValue({ items: [], totalCount: 0 });
+    vi.spyOn(catalogDetailService, 'getArtist').mockResolvedValue({ spotifyId: 'artist-1', name: 'Artist' });
+    vi.spyOn(catalogDetailService, 'getArtistAlbums').mockResolvedValue({ items: [], totalCount: 0 });
+    const get = vi.spyOn(userTagCollectionService, 'getForSubject').mockResolvedValue({ userTags: [], savedCatalog: null });
+    renderSubject(type === 'ALBUM' ? '/album/album-1/album' : '/artist/artist-1/artist', type);
+    await screen.findByRole('heading', { name: type === 'ALBUM' ? 'Album' : 'Artist', level: 1 });
+    if (type === 'ALBUM') {
+      fireEvent.click(screen.getByRole('button', { name: 'Save to tags' }));
+      await screen.findByRole('searchbox', { name: 'Search tags' });
+      expect(get).toHaveBeenCalledWith('ALBUM', 'album-1', expect.any(AbortSignal));
+    } else {
+      expect(screen.queryByRole('button', { name: 'Save to tags' })).not.toBeInTheDocument();
+      expect(get).not.toHaveBeenCalled();
+    }
+    cleanup();
+    authStore.clear();
   });
 });

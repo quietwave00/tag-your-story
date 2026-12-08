@@ -5,7 +5,11 @@
     "resultsTitle": "Search results",
     "keywordLabel": "Search the catalog",
     "keywordPlaceholder": "Search tracks, artists, albums",
-    "sections": { "TRACK": "Tracks", "ARTIST": "Artists", "ALBUM": "Albums" },
+    "sections": {
+      "TRACK": "Tracks",
+      "ARTIST": "Artists",
+      "ALBUM": "Albums"
+    },
     "loadingAll": "Loading search results",
     "loadingType": "Loading {{type}} results",
     "error": "We could not load {{type}}.",
@@ -36,8 +40,17 @@
     "albums": "Albums",
     "tracks": "Tracks",
     "releaseTypeLabel": "Release type",
-    "releaseTypes": { "ALL": "All", "SINGLE_EP": "Singles & EPs", "ALBUM": "Albums", "COMPILATION": "Compilations" },
-    "releaseTypeNames": { "SINGLE_EP": "Single / EP", "ALBUM": "Album", "COMPILATION": "Compilation" },
+    "releaseTypes": {
+      "ALL": "All",
+      "SINGLE_EP": "Singles & EPs",
+      "ALBUM": "Albums",
+      "COMPILATION": "Compilations"
+    },
+    "releaseTypeNames": {
+      "SINGLE_EP": "Single / EP",
+      "ALBUM": "Album",
+      "COMPILATION": "Compilation"
+    },
     "releaseDate": "Released",
     "trackCount": "{{count}} tracks",
     "duration": "{{minutes}}:{{seconds}}",
@@ -46,26 +59,11 @@
     "currentPage": "Page {{page}}"
   },
   "subjectTags": {
-    "title": "System tags",
+    "albumBased": "Based on album genres",
+    "title": "#",
     "loading": "Loading tags.",
     "error": "We could not load the tags.",
     "preview": "Unverified tags",
     "empty": "No tags to show."
-  },
-  "boards": {
-    "title": "Tag notes",
-    "write": "WRITE A NOTE",
-    "loginRequired": "Sign in to use this feature.",
-    "sortLabel": "Sort tag notes",
-    "latest": "Latest",
-    "popular": "Most liked",
-    "loading": "Loading tag notes █",
-    "error": "We could not load the tag notes.",
-    "empty": "No tag notes have been written yet.",
-    "likeCount_one": "{{count}} Like",
-    "likeCount_other": "{{count}} Likes",
-    "commentCount_one": "{{count}} Comment",
-    "commentCount_other": "{{count}} Comments",
-    "pagination": "Tag note pages"
   }
 }

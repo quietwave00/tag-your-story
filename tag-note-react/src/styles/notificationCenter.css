@@ -28,7 +28,9 @@
 
 .notification-trigger {
   position: relative;
-  min-width: 42px;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
   display: inline-grid;
   place-items: center;
 }
@@ -36,7 +38,7 @@
 .app-header .notification-trigger:hover,
 .app-header .notification-trigger:active,
 .app-header .notification-trigger:focus-visible {
-  background: transparent;
+  background: rgb(10 10 10 / 6%);
   color: var(--color-text);
   filter: none;
 }

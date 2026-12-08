@@ -1,8 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, useLocation, useParams } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout.jsx';
-import BoardDetailPage from '../pages/BoardDetailPage.jsx';
-import BoardEditPage from '../pages/BoardEditPage.jsx';
 import CatalogSubjectPage from '../pages/CatalogSubjectPage.jsx';
 import ContactPage from '../pages/ContactPage.jsx';
 import ExceptionPage from '../pages/ExceptionPage.jsx';
@@ -57,9 +55,6 @@ export const router = createBrowserRouter([
       { path: '/artists/:spotifyArtistId', element: <LegacyDetailRedirect type="artist" /> },
       { path: '/albums/:spotifyAlbumId/:slug', element: <LegacyDetailRedirect type="album" /> },
       { path: '/albums/:spotifyAlbumId', element: <LegacyDetailRedirect type="album" /> },
-      { path: routes.boardCreate, element: <BoardEditPage /> },
-      { path: routes.boardDetail, element: <BoardDetailPage /> },
-      { path: routes.boardEdit, element: <BoardEditPage /> },
       { path: routes.exception, element: <ExceptionPage /> },
     ],
   },

@@ -8,6 +8,9 @@
 - 근거 순서: 최신 서버 worktree의 공개 `*Api.java` 문서 → 구현 Controller → Request/Response DTO → 인증 필터·예외 처리·관련 ADR. 공개 `*Api`가 없는 도메인은 그 사실을 표시한다.
 - 실행 서버의 OpenAPI와 실제 HTTP 응답은 이 문서 작성 시 확인하지 않았다. 이 환경에서 Swagger 접속을 시도하지 않는다. 사용자가 curl 응답을 전달하면 별도의 실행 근거로 기록한다. 정적 문서와 Controller/DTO 또는 실행 응답이 충돌하면 임의로 선택하지 말고 보고한다.
 - 공개 API를 추가·수정·삭제하는 작업에서는 이 문서의 해당 endpoint·메서드·인증·요청·응답·오류 및 근거 날짜를 같은 변경에서 갱신한다. 삭제된 API는 호출자 확인 후 계약 목록에서 제거하거나 제거 사실을 기록한다. 명시되지 않은 endpoint, 응답 필드, 인증 동작은 계약으로 취급하지 않는다.
+- 2026-12-08 COLLECTION-005 갱신 근거: `domain/usertag/UserTagApi.java`·`CollectionApi.java` → Controller → DTO 정적 대조. `POST /api/user-tags/items`·`GET /api/users/me/user-tags`의 `ARTIST` 허용, Artist 공개 컬렉션 목록·count API 추가, 미리보기·상세 항목의 Artist 표현을 반영했다. 실행 응답은 미검증이다.
+- 2026-12-04 COLLECTION-004 갱신 근거: 서버에서 `domain/board`, `domain/boardusertag`, `domain/file`, `CommentApi`/`CommentController`, `LikeApi`/`LikeController`와 DTO를 삭제했다(ADR-041). 아래 "제거된 API" 절 참고. 남은 `CollectionApi`·`UserTagLikeApi` 설명의 Board 대체 문구만 정리했으며 남은 API의 계약 변화는 없다. 정적 코드 기준, 실행 응답은 미검증이다.
+- 2026-12-04 COLLECTION-003 갱신 근거: `domain/comment/UserTagCommentApi.java`, `domain/like/UserTagLikeApi.java`, `domain/usertag/UserTagApi.java`·`CollectionApi.java` → Controller → DTO 정적 대조. 실행 응답은 미검증이다.
 - 2026-10-27 갱신 근거: 현재 접근 가능한 `/mnt/d/p/tag-your-story` 서버의 Catalog/Comment/Notification/User `*Api.java` → Controller/DTO → 관련 서비스와 예외 처리 코드를 정적으로 대조했다. 지정된 `migration-server` worktree 및 실행 서버의 Swagger/HTTP 응답은 확인하지 못했으므로 아래 신규·변경 항목을 배포 검증 완료 계약으로 간주하지 않는다.
 - 서버 파일 경로의 기준은 `tagnote-api/src/main/java/com/tagnote/api/`이다. 아래 `domain/...`, `oauth/...`, `filter/...`는 이 경로에 상대적이다.
 
@@ -39,8 +42,8 @@
 - `POST /api/user/logout` — USER 인증. 서버 refresh token을 제거하지만 access token은 만료 전까지 유효하다. React는 logout 후 로컬 상태도 clear한다.
 - `PATCH /api/user/me/nickname` — USER 인증. nickname 1~20자, 공백 불가; `response.nickname`. 기존 pending 가입의 대체 endpoint가 아니다.
 - `DELETE /api/user/me` — USER 인증. 탈퇴 및 cookie 만료. React 마이 페이지에서 확인 후 호출한다.
-- `GET /api/users/me/liked-boards?page=` — USER 인증. 접근 가능한 `tagnote-api`의 `LikeApi`/`LikeController`/`LikedBoardResponse` 기준으로 0-based page, 크기 8, `response.items`의 `boardId`·`author`·`content`, `response.totalCount`를 반환한다. 지정 `migration-server` worktree는 현재 환경에 없어 최신 계약 확인 및 실행 응답 검증은 보류한다.
-- `BoardApi`/`BoardController`와 `BoardUserTagController`에는 사용자별 작성 태그 목록 API가 없다. `/api/boards/user-tags`는 태그 이름 기준 공개 목록이므로 내 태그 조회로 사용할 수 없다. 2026-12-03 COLLECTION-001부터 내 태그 목록은 `GET /api/users/me/user-tags`(아래 UserTag 컬렉션 절)를 사용한다.
+- 내가 좋아요한 목록은 `GET /api/users/me/liked-collections`(아래 COLLECTION-003 절)다. `GET /api/users/me/liked-boards`는 2026-12-04 COLLECTION-004에서 제거됐다.
+- 내 태그 목록은 `GET /api/users/me/user-tags`(아래 UserTag 컬렉션 절)를 사용한다.
 - `/api/user/register`와 `/api/user/check-registration` — 최신 Controller에 없다. 전자는 ADR-015에서 제거했다. React `authService` 및 `NicknamePage`에 과거 호출이 남아 있으므로 M2-2에서 실제 호출자를 확인해 정리한다. pending user → nickname 등록은 현재 서버 계약이 아니다.
 
 ## Catalog · Track
@@ -68,63 +71,111 @@
 - `GET /api/tracks/ranking` — 공개. Redis 검색 횟수 점수 역순의 `response.keywordList`, 최대 10개. 현재 `trackService`가 사용한다. 2026-10-29 서버 코드·Swagger 정적 계약 기준이며 실행 응답은 미검증이다.
 - `POST /api/tracks/import` — 공개, `spotifyTrackId` 입력. deprecated이며 현재 React 직접 호출은 발견되지 않았다. 신규 Catalog 구현에서 재사용하지 않는다.
 
-## Board
+## 제거된 API (COLLECTION-004)
 
-근거: `domain/board/BoardApi.java`, `BoardController.java`와 Request/Response DTO.
+2026-12-04 COLLECTION-004(ADR-041)에서 서버가 아래 API를 삭제했다. 호출하면 매핑이 없다(정적 코드 기준, 실행 응답 미검증). React `boardService.js`·`commentService.js`·`fileService.js`·`likeService.js`에 아직 호출이 남아 있으며, 클라이언트 전환은 별도 클라이언트 Plan에서 다룬다.
 
-- `POST /api/boards` — USER. `content`, 비어 있지 않은 `userTagList`, `trackId` 또는 `albumId` 중 정확히 하나. 생성된 board 정보 반환.
-- `GET /api/boards/{trackId}?order-type=CREATED_AT|LIKE&page=0` — 공개. Track Board 목록, page 0-based, 크기 8; `boardResponseList`, `totalCount`. 현재 접근 가능한 `BoardResponse`의 목록 항목에는 `boardId`, `content`, `createdAt`, `nickname`, `userTagNameList` 등이 있지만 `likeCount`와 `commentCount`는 없다. 목록에 두 수치를 표시하려면 공개 Board 상세(`likeCount`)와 Comment count(`count`)를 현재 페이지 항목별로 별도 조회해야 한다. 지정 `migration-server` 및 실행 응답은 미확인이다.
-- `GET /api/boards/albums/{albumId}?order-type=CREATED_AT|LIKE&page=0` — 공개. Album Board 목록, 같은 정렬·page 계약. 현재 React의 Track 중심 호출과 구분한다.
-- `GET /api/boards?boardId=` — 공개. 상세 DTO는 `content`, `nickname`, `likeCount`, `createdAt`, `userTagNameList`, `subjectType`, `trackId`, `albumId`, `systemTags`를 포함한다.
-- `GET /api/boards/count/{trackId}` 및 `GET /api/boards/count/albums/{albumId}` — 공개. 각 대상 Board count.
-- `GET /api/boards/user-tags?userTagName=` — 공개. 정확한 태그명에 해당하는 Board 목록.
-- `GET /api/boards/auth/{boardId}` — USER. 작성자 여부 boolean.
-- `PATCH /api/boards` — USER 및 작성자. `boardId`, `content`, `userTagList`.
-- `DELETE /api/boards/{boardId}` — USER 및 작성자. soft delete.
+| 제거된 API | 대체 |
+| --- | --- |
+| `POST /api/boards`, `PATCH /api/boards`, `DELETE /api/boards/{boardId}` | `POST /api/user-tags/items`, `PATCH /api/saved-catalogs/{savedCatalogId}`, `DELETE /api/user-tags/{userTagId}/items/{savedCatalogId}` |
+| `GET /api/boards/{trackId}`, `GET /api/boards/albums/{albumId}` | `GET /api/catalog/{tracks\|albums}/{spotifyId}/collections` |
+| `GET /api/boards/count/{trackId}`, `GET /api/boards/count/albums/{albumId}` | `.../collections/count` |
+| `GET /api/boards?boardId=`, `GET /api/boards/auth/{boardId}` | `GET /api/user-tags/{userTagId}` (`tag.mine`) |
+| `GET /api/boards/user-tags?userTagName=` | 대체 없음 |
+| `GET /api/board-user-tags/recent` | 대체 없음 |
+| `/api/comments/**` | 아래 COLLECTION-003 절의 태그 댓글 API |
+| `POST/DELETE /api/likes`, `GET /api/likes/status/{boardId}`, `POST/DELETE /api/boards/{boardId}/likes` | `/api/user-tags/{userTagId}/likes`, `.../likes/me` |
+| `GET /api/users/me/liked-boards` | `GET /api/users/me/liked-collections` |
+| `/api/files/**` (업로드·수정·메인 이미지·목록·삭제) | 대체 없음. 첨부 이미지 기능 제거, 메모는 텍스트만 |
 
-## Comment · Like
+오류 코드 `BOARD_NOT_FOUND`, `BOARD_ACCESS_DENIED`, `INVALID_BOARD_SUBJECT`, `LIKE_ALREADY_EXISTS`, `FILE_STORAGE_UNAVAILABLE`도 서버에서 삭제됐다.
 
-현재 접근 가능한 서버에는 `domain/comment/CommentApi.java`와 `domain/like/LikeApi.java`가 있고 각각 Controller가 구현한다. 근거: 두 `*Api.java` → Controller/DTO/권한 선언. Comment Swagger가 문서화한 page 기준과 오류 응답은 아래와 같다. 실행 응답은 미검증이다.
+## Notification
 
-- `POST /api/comments` — USER. `boardId`, `content`; `CommentResponse`는 `commentId`, `parentId`, `nickname`, `content`, `createdDate`.
-- `PATCH /api/comments` — USER. `commentId`, `content`.
-- `PATCH /api/comments/status/{commentId}` — USER. 댓글 삭제.
-- `GET /api/comments/{boardId}/{page}` — 공개. 0-based page당 최상위 댓글 20건과 각 `children` 목록. 음수 page는 현재 별도 검증 없이 실패한다.
-- `GET /api/comments/auth/{boardId}` — USER. 작성 가능한 comment ID 목록.
-- `GET /api/comments/count/{boardId}` — 공개. 댓글 수.
-- `POST /api/comments/replies` — USER. `boardId`, `parentId`, `content`.
-- `GET /api/comments/replies/{parentId}/{page}` — 공개. 0-based page당 답글 5건의 `CommentResponse` 목록.
-- `POST /api/likes` — USER. `boardId` 입력, boolean 반환.
-- `DELETE /api/likes` — USER. `boardId` 입력, 데이터 없는 성공 응답.
-- `GET /api/likes/status/{boardId}` — USER. LikeApi는 `response.liked`로 설명하고 DTO의 내부 필드명은 `isLiked`다. 실제 JSON 필드명은 실행 응답 미확인으로 남기며 현재 React는 두 이름을 모두 읽는다.
-- `POST/DELETE /api/boards/{boardId}/likes` — USER. LikeApi가 문서화한 게시글 경로이며 현재 React는 기존 `/api/likes` 경로를 사용한다.
+`domain/notification/NotificationApi.java` → Controller/DTO 기준. 2026-12-04 COLLECTION-004부터 `COMMENT`·`LIKE` 알림의 `contentId`는 항상 태그 ID 숫자 문자열이다(Board 알림 제거).
 
-## File · Notification · User Tag
-
-Notification에는 `domain/notification/NotificationApi.java`가 있고 Controller가 이를 구현한다. File과 User Tag는 이 갱신에서 공개 `*Api` 명세를 확인하지 않았다. 근거: `NotificationApi` → Controller/DTO 및 `FileController`, `BoardUserTagController`.
-
-- `POST /api/files` — USER. multipart `fileList`, `boardId`; `fileId`, `filePath`, `fileLevel` 목록.
-- `PATCH /api/files` — USER. 같은 multipart 항목으로 파일 추가/수정.
-- `GET /api/files/main/{trackId}?page=` — 공개. `boardId`, `filePath` 목록.
-- `GET /api/files/{boardId}` — 공개. `fileId`, `filePath` 목록.
-- `DELETE /api/files` — JSON `boardId`, `fileIdList`. 현재 Controller에 `@PreAuthorize`가 없고 `SecurityConfig`도 기본 허용이며 삭제 service 경로에서 소유자 검사를 확인하지 못했다. 의도된 권한은 미확정이다. 클라이언트에서 임의로 권한을 확정하지 않는다.
 - `GET /api/notification/subscription` — USER, `text/event-stream`. 연결마다 `init` 이벤트의 data `subscribe`를 보낸다. 이후 `Notification` 이벤트 data는 `{notificationId, contentId, pubNickname, type, isRead}` JSON이며 `type`은 `LIKE|COMMENT`다. 전체 User 객체·email·userKey는 포함하지 않는다. heartbeat는 SSE comment이고 알림 이벤트가 아니다. 재접속 replay/event ID는 없으므로 누락분은 목록 API로 조회한다. 실시간 전달 범위는 단일 서버 인스턴스다. JWT 필터의 `Authorization` query 지원은 코드로 확인했지만 cookie만으로 연결하는 모드는 확인되지 않았다.
 - `GET /api/notification?page=` — USER. 필수 0-based page, 5건씩 최신순. `notificationId`, `contentId`, `pubNickname`, `type`, `isRead` 목록. 탈퇴한 발행자의 표시 이름은 `탈퇴한 사용자`다.
 - `PATCH /api/notification` — USER. body `{ "notificationId": number }`로 본인 알림을 읽음 처리한다. `NOTIFICATION_NOT_FOUND`, `NO_READ_PERMISSION`은 기존 wrapped `response.exceptionCode` 오류 체계를 따른다.
 - `GET /api/notification/count` — US ER. `response.count`는 읽음 여부와 무관한 **전체 알림 수**다. 미읽음 수 API로 해석하지 않는다.
 - `PATCH /api/notification/all` — USER. 전체 읽음 처리.
-- `GET /api/board-user-tags/recent` — 공개. `boardId`, `userTag` 목록.
 
 ## UserTag 컬렉션 (COLLECTION-001)
 
-2026-12-03 서버 `domain/usertag/UserTagApi.java` → `UserTagController` → DTO 정적 계약 기준. 실행 응답은 미검증이다. 모두 USER 인증 필요(미인증 HTTP 403). 도메인 오류는 기존 정책대로 HTTP 200, `success=false`, `response.exceptionCode`/`response.status`이고, 요청 validation 실패만 HTTP 400이다. 기존 Board API는 COLLECTION-004까지 그대로 동작한다.
+2026-12-03 서버 `domain/usertag/UserTagApi.java` → `UserTagController` → DTO 정적 계약 기준. 실행 응답은 미검증이다. 모두 USER 인증 필요(미인증 HTTP 403). 2026-12-03 `CustomExceptionDeniedHandler` 재확인: 실제 HTTP 403의 `exceptionCode=NO_PERMISSION`은 인증 진입 안내 대상이고, HTTP 200의 논리 `USER_TAG_ACCESS_DENIED`(403)는 태그 권한 오류다. 도메인 오류는 기존 정책대로 HTTP 200, `success=false`, `response.exceptionCode`/`response.status`이고, 요청 validation 실패만 HTTP 400이다.
 
-- `POST /api/user-tags/items` — body `{subjectType: "TRACK"|"ALBUM", spotifyId, memo?, userTagIds?: number[], newUserTags?: [{name, visibility?: "PUBLIC"|"PRIVATE"}]}`. `userTagIds`·`newUserTags` 중 하나 이상 필수, memo 최대 500자. 필요 시 Catalog import 후 저장한다. `newUserTags` 이름이 이미 내 태그면 그 태그를 재사용하고 visibility는 바꾸지 않는다(신규 기본 PUBLIC). memo 미전달/null이면 기존 메모 유지, 값이면 교체, `""`이면 삭제. `response`: `{savedCatalogId, memo, userTags: [{userTagId, name, visibility, result: "CREATED"|"ALREADY_SAVED"}]}`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND`, `SPOTIFY_EXCEPTION`(503).
-- `GET /api/users/me/user-tags?subjectType=&spotifyId=` — 두 query는 선택이며 함께 전달한다. `response.userTags[]`: `{userTagId, name, visibility, itemCount, saved}`(비공개 포함, 최근 생성 순). 대상 전달 시 `saved`는 boolean이고 `response.savedCatalog`는 `{savedCatalogId, memo}` 또는 null(저장 전·Catalog 미존재). 대상 미전달 시 `saved`·`savedCatalog`는 null. import하지 않는다. 하나만 전달하면 `INVALID_SAVED_CATALOG_SUBJECT`(400).
+- `POST /api/user-tags/items` — body `{subjectType: "TRACK"|"ALBUM"|"ARTIST", spotifyId, memo?, userTagIds?: number[], newUserTags?: [{name, visibility?: "PUBLIC"|"PRIVATE"}]}`. `userTagIds`·`newUserTags` 중 하나 이상 필수, memo 최대 500자. 필요 시 Catalog import 후 저장한다. `newUserTags` 이름이 이미 내 태그면 그 태그를 재사용하고 visibility는 바꾸지 않는다(신규 기본 PUBLIC). memo 미전달/null이면 기존 메모 유지, 값이면 교체, `""`이면 삭제. `response`: `{savedCatalogId, memo, userTags: [{userTagId, name, visibility, result: "CREATED"|"ALREADY_SAVED"}]}`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND`/`ARTIST_NOT_FOUND`, `SPOTIFY_EXCEPTION`(503). `ARTIST`(2026-12-08 COLLECTION-005)는 시스템 태그 수집 없는 최소 import다: Catalog에 없으면 Spotify Artist를 조회해 이름·이미지로 만들고, 이미 있는데 이미지가 없으면 Spotify를 조회해 채운다(이 이미지 조회 실패는 저장을 막지 않는다). `POST /api/catalog/import`의 ARTIST 미지원은 그대로다.
+- `GET /api/users/me/user-tags?subjectType=&spotifyId=` — 두 query는 선택이며 함께 전달한다. `subjectType`은 `TRACK`|`ALBUM`|`ARTIST`(ARTIST는 COLLECTION-005). `response.userTags[]`: `{userTagId, name, visibility, itemCount, saved}`(비공개 포함, 최근 생성 순). 대상 전달 시 `saved`는 boolean이고 `response.savedCatalog`는 `{savedCatalogId, memo}` 또는 null(저장 전·Catalog 미존재). 대상 미전달 시 `saved`·`savedCatalog`는 null. import하지 않는다. 하나만 전달하면 `INVALID_SAVED_CATALOG_SUBJECT`(400).
 - `PATCH /api/user-tags/{userTagId}` — body `{name?, visibility?}` 중 하나 이상. `response`: `{userTagId, name, visibility}`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_NAME_DUPLICATED`(409).
 - `PATCH /api/saved-catalogs/{savedCatalogId}` — body `{memo}`. null 또는 `""`이면 메모 삭제. 메모는 카탈로그 단위라 이 카탈로그가 담긴 모든 태그에 같은 메모가 보인다. `response`: `{savedCatalogId, memo}`. 오류: `SAVED_CATALOG_NOT_FOUND`(404), `SAVED_CATALOG_ACCESS_DENIED`(403).
 - `DELETE /api/user-tags/{userTagId}/items/{savedCatalogId}` — 해당 태그에서만 제거. 마지막 태그였다면 저장 카탈로그와 메모도 삭제된다. 빈 `ApiResult`. 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_ITEM_NOT_FOUND`(404).
-- 카탈로그별 공개 컬렉션 목록·컬렉션 상세는 COLLECTION-002, 태그 삭제·댓글·좋아요 이전은 COLLECTION-003에서 추가된다.
+- 카탈로그별 공개 컬렉션 목록·컬렉션 상세는 아래 COLLECTION-002 절, 태그 삭제·댓글·좋아요는 COLLECTION-003 절을 본다.
+
+## UserTag 공개 컬렉션 조회 (COLLECTION-002)
+
+2026-12-04 서버 `domain/usertag/CollectionApi.java` → `CollectionController` → DTO 정적 계약 기준. 실행 응답은 미검증이다. PUBLIC 태그만 공개 조회에 노출된다. page는 0-based(생략 시 0), 크기 8, 음수면 HTTP 400. 기본 정렬은 그 태그에 저장된 시각 desc, 동률은 저장 id desc. 날짜는 `LocalDateTime` 직렬화.
+
+- `GET /api/catalog/tracks/{spotifyTrackId}/collections?page=&order-type=` · `GET /api/catalog/albums/{spotifyAlbumId}/collections?page=&order-type=` · `GET /api/catalog/artists/{spotifyArtistId}/collections?page=&order-type=`(COLLECTION-005) — 공개. `order-type`은 `SAVED_AT`(기본) 또는 `LIKE`(2026-12-04 COLLECTION-003 추가: 태그 좋아요 수 desc, 동률은 저장 시각 desc·저장 id desc). 그 외 값은 HTTP 400. `response`: `{collections: [{userTagId, name, ownerNickname, itemCount, likeCount, memo, savedAt, previewItems: [{subjectType, spotifyId, title, imageUrl}]}], totalCount}`. `likeCount`는 COLLECTION-003에서 추가됐다. `ownerNickname`은 탈퇴 계정이면 `탈퇴한 사용자`. `memo`는 태그 소유자의 이 카탈로그 메모(없으면 null). `previewItems`는 태그의 최신 저장순 0~4개, `subjectType`은 `TRACK`|`ALBUM`|`ARTIST`, `imageUrl`은 Track이면 소속 Album 커버, Artist면 아티스트 이미지이며 없으면 null. Artist 항목의 `title`은 아티스트명이다. Catalog에 없는 카탈로그는 빈 목록과 0.
+- 카드 렌더링 규칙(클라이언트): 미리보기가 4개 미만이면 빈 칸을 회색으로 채우고, 1개면 분할 없이 크게 표시한다.
+- `GET /api/catalog/tracks/{spotifyTrackId}/collections/count` · `GET /api/catalog/albums/{spotifyAlbumId}/collections/count` · `GET /api/catalog/artists/{spotifyArtistId}/collections/count`(COLLECTION-005) — 공개. `response`: `{count}`.
+- `GET /api/user-tags/{userTagId}?page=` — 인증 선택. `response`: `{tag: {userTagId, name, visibility, ownerNickname, itemCount, likeCount, mine}, items: [{savedCatalogId, subjectType, spotifyId, title, artistNames, imageUrl, memo, savedAt}], totalCount}`. `mine`은 비로그인이면 false. Artist 항목(COLLECTION-005)은 `subjectType=ARTIST`, `title`=아티스트명, `artistNames=[]`, `imageUrl`=아티스트 이미지(없으면 null)다. `likeCount`는 COLLECTION-003에서 추가됐고 PRIVATE 태그(소유자 조회)는 0이다. 조회자의 좋아요 여부는 상세에 없으므로 로그인 사용자는 `GET /api/user-tags/{userTagId}/likes/me`를 따로 호출한다. PRIVATE 태그에서는 이 API가 `USER_TAG_NOT_FOUND`다. PRIVATE 태그는 소유자만 조회하고, 없는 태그·타인 PRIVATE 태그는 모두 HTTP 200, `success=false`, `exceptionCode=USER_TAG_NOT_FOUND`(404)다. 토큰을 보내지 않으면 비로그인이지만, 만료·위변조 토큰을 보내면 비로그인으로 처리되지 않고 JWT 필터의 wrapper 없는 HTTP 401 오류가 난다.
+
+## UserTag 댓글·좋아요·삭제 (COLLECTION-003)
+
+2026-12-04 서버 `domain/comment/UserTagCommentApi.java`, `domain/like/UserTagLikeApi.java`, `domain/usertag/UserTagApi.java` → Controller → DTO 정적 계약 기준. 실행 응답은 미검증이다(ADR-040).
+
+공통 규칙:
+- 댓글·좋아요는 PUBLIC 태그에서만 동작한다. 없는 태그와 PRIVATE 태그(소유자 포함)는 HTTP 200, `success=false`, `exceptionCode=USER_TAG_NOT_FOUND`(404)다.
+- 태그가 PRIVATE이 되면 댓글·좋아요가 숨겨지고 공개 좋아요 수는 0이 된다. PUBLIC으로 돌아오면 그대로 복구된다.
+- 도메인 오류는 HTTP 200, `success=false`다. 요청 validation 실패와 음수 page만 HTTP 400이고, 미인증은 HTTP 403이다.
+- 예외: 댓글 작성자는 PRIVATE 태그에서도 자기 댓글을 수정·삭제할 수 있다.
+- 쓰기 API의 사용자 상태 오류: `USER_NOT_FOUND`(404), `USER_INACTIVE`(403), `ACCOUNT_WITHDRAWN`(401).
+- 인증 선택 API는 토큰이 없으면 비로그인(`mine=false`)으로 처리한다. 만료되거나 위변조된 토큰은 비로그인으로 처리되지 않고 JWT 필터 오류가 난다.
+
+댓글 응답 객체 `UserTagComment`: `{commentId, parentId (최상위면 null), nickname (탈퇴 계정은 '탈퇴한 사용자'), content, createdAt, updatedAt (수정 전이면 createdAt과 같음), mine}`.
+`mine`은 로그인 조회자가 그 댓글 작성자이면 true이고, 비로그인과 다른 사용자는 false다. 수정·삭제 버튼 표시에 쓴다.
+
+- `GET /api/user-tags/{userTagId}/comments?page=` — 인증 선택. 게시 상태 최상위 댓글을 작성 시각 desc(동률 id desc)로, 0-based page당 20건 반환한다. 대댓글 본문은 포함하지 않는다.
+  - `response`: `{comments: [{comment: UserTagComment, replyCount}], totalCount}`.
+- `GET /api/user-tags/{userTagId}/comments/{commentId}/replies?page=` — 인증 선택. 게시 상태 대댓글을 작성 시각 asc(동률 id asc)로, page당 5건 반환한다.
+  - `response`: `{replies: UserTagComment[], totalCount}`.
+  - 없는 댓글, 다른 태그의 댓글, 지운 댓글, 대댓글을 지정하면 `COMMENT_NOT_FOUND`(404).
+- `GET /api/user-tags/{userTagId}/comments/count` — 공개. `response.count`는 게시 상태 최상위 댓글 수와, 부모가 게시 상태인 게시 상태 대댓글 수의 합이다.
+- `POST /api/user-tags/{userTagId}/comments` — USER. body `{content (필수, 공백 불가, 최대 255자), parentId?}`.
+  - `parentId`가 있으면 같은 태그의 게시 상태 최상위 댓글에 1단계 대댓글을 단다.
+  - `response`는 작성한 `UserTagComment`(`mine=true`).
+  - 오류: `COMMENT_NOT_FOUND`(404, 부모가 없거나 다른 태그이거나 지워짐), `INVALID_COMMENT_PARENT`(400, 부모가 대댓글).
+  - 알림: 다른 사용자가 최상위 댓글을 달면 태그 소유자에게 `COMMENT` 알림이 간다. 대댓글과 자기 태그 댓글은 알림이 없다.
+- `PATCH /api/user-tag-comments/{commentId}` — USER, 작성자만. body `{content}`. `response`는 수정된 `UserTagComment`.
+  - 태그가 PRIVATE이어도 작성자는 자기 댓글을 수정·삭제할 수 있다.
+  - 오류: `COMMENT_NOT_FOUND`(404, 없거나 지운 댓글), `COMMENT_ACCESS_DENIED`(403, 작성자 아님).
+- `DELETE /api/user-tag-comments/{commentId}` — USER, 작성자만. 소프트 삭제이며 빈 `ApiResult`를 반환한다.
+  - 최상위 댓글을 지우면 그 대댓글도 목록과 count에서 숨겨진다.
+  - 오류는 PATCH와 같다.
+- `POST /api/user-tags/{userTagId}/likes` — USER. 멱등이다. 이미 좋아요했으면 수를 바꾸지 않고 성공하며 409는 없다.
+  - `response`: `{liked: true, likeCount}`.
+  - 자기 태그에도 좋아요할 수 있다. 다른 사용자의 새 좋아요이면 소유자에게 `LIKE` 알림이 간다.
+- `DELETE /api/user-tags/{userTagId}/likes` — USER. 멱등이다. `response`: `{liked: false, likeCount}`.
+- `GET /api/user-tags/{userTagId}/likes/me` — USER. `response`: `{liked, likeCount}`.
+- `GET /api/users/me/liked-collections?page=` — USER. 좋아요한 PUBLIC 컬렉션을 좋아요한 시각 desc(동률 좋아요 id desc)로, 0-based page당 8건 반환한다. 음수 page는 HTTP 400이다.
+  - `response`: `{collections: [{userTagId, name, ownerNickname, itemCount, likeCount, likedAt, previewItems: [{subjectType, spotifyId, title, imageUrl}]}], totalCount}`.
+  - 카탈로그 문맥이 없어서 `memo`·`savedAt`은 없다. PRIVATE으로 바뀐 태그는 목록과 수에서 빠진다.
+- `DELETE /api/user-tags/{userTagId}` — USER, 소유자만. 하드 삭제이며 되돌릴 수 없고, 빈 `ApiResult`를 반환한다.
+  - 함께 삭제되는 것: 태그의 항목, 댓글, 좋아요, 이 태그의 `COMMENT`·`LIKE` 알림. 다른 태그에 남지 않은 저장 카탈로그는 메모와 함께 삭제된다.
+  - 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403).
+- 알림: `COMMENT`·`LIKE` 알림의 `contentId`는 태그 ID 숫자 문자열이다. Board 알림은 COLLECTION-004에서 제거됐다.
+- 제거된 Board API(COLLECTION-004) 대체 대응:
+
+  | Board API | 대체 API |
+  | --- | --- |
+  | `/api/comments/{boardId}/{page}` | `GET /api/user-tags/{id}/comments` |
+  | 답글 목록 | `.../comments/{commentId}/replies` |
+  | 댓글 count | `.../comments/count` |
+  | 작성·답글 작성 | `POST .../comments` |
+  | 수정·삭제 | `PATCH`·`DELETE /api/user-tag-comments/{commentId}` |
+  | 작성 가능 댓글 ID | 각 댓글의 `mine` |
+  | 좋아요·취소·상태 | `/api/user-tags/{id}/likes`, `.../likes/me` |
+  | `liked-boards` | `liked-collections` |
 
 ## 현재 React 대조와 미확정 사항
 
@@ -133,4 +184,4 @@ Notification에는 `domain/notification/NotificationApi.java`가 있고 Controll
 - React 알림 상태의 `unreadCount`에는 현재 `/api/notification/count`의 전체 알림 수를 넣는다. 서버 count는 읽지 않은 알림 수가 아니므로 UI 표시 의미를 별도로 검토해야 한다.
 - `TokenPage`, `HomePage`, `NicknamePage`에는 제거된 pending 사용자 등록 흐름이 남아 있다. `/api/user/register`, `/api/user/check-registration`의 새 대체 endpoint를 가정하지 않는다.
 - `UserApi`의 `GOOGLE_RELOGIN_REQUIRED` HTTP 401 문서와 `CustomExceptionManager`의 HTTP 200 구현은 충돌한다. Google OAuth의 로컬 redirect 설정은 2026-10-26 React `/token` 경로에 맞췄으며, 실제 redirect와 cookie 동작은 브라우저에서 검증하지 않았다.
-- File 삭제 권한, SSE cookie 인증, Comment/File/Like/Notification/User Tag의 실행 schema·status는 미확정이다. Comment·Like·Notification에는 현재 접근 가능한 서버의 `*Api.java` 명세가 있으나 실행 응답은 별도로 검증하지 않았다. 해당 API 사용 시 정적 근거와 사용자 제공 curl 응답을 구분한다.
+- SSE cookie 인증, 태그 Comment·Like·Notification·User Tag의 실행 schema·status는 미확정이다. 각 `*Api.java` 명세가 있으나 실행 응답은 별도로 검증하지 않았다. 해당 API 사용 시 정적 근거와 사용자 제공 curl 응답을 구분한다.

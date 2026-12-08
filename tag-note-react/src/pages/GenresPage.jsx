@@ -1,3 +1,5 @@
+import GenreLegend from '../features/genreGraph/GenreLegend.jsx';
+import { RELATION_STYLES } from '../features/genreGraph/relationStyle.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +46,7 @@ export default function GenresPage() {
         <div className="genre-toolbar">
           <GenreSearch nodes={data.graph.nodes} onSelect={choose} inputRef={searchInput} />
           <fieldset className="genre-filters"><legend className="visually-hidden">{t('filter')}</legend>{TYPES.map(type => <label key={type}>
-            <input type="checkbox" checked={types.includes(type)} onChange={() => setTypes(current => current.includes(type) ? current.filter(v => v !== type) : [...current, type])} />{t(`types.${type}`)} <span>{counts[type]}</span>
+            <input type="checkbox" style={{ accentColor: RELATION_STYLES[type].color }} checked={types.includes(type)} onChange={() => setTypes(current => current.includes(type) ? current.filter(v => v !== type) : [...current, type])} />{t(`types.${type}`)} <span>{counts[type]}</span>
           </label>)}</fieldset>
           <button type="button" onClick={reset}>{t('overview')}</button>
         </div>
@@ -52,7 +54,7 @@ export default function GenresPage() {
         <div className="genre-workspace">
           <Suspense fallback={<div className="genre-loading" role="status">{t('loading')}</div>}><GenreCanvas graph={data.graph} positions={data.positions} selected={selected} types={types} onSelect={choose} resetKey={resetKey} /></Suspense>
         </div>
-        <div className="genre-legend" aria-label={t('legend')}>{TYPES.map(type => <span key={type} className={`genre-key genre-key--${type.toLowerCase()}`}>{t(`legendText.${type}`)}</span>)}</div>
+        <GenreLegend />
         <p className="genre-help">{t('help')}</p>
       </>}
       <details className="genre-data"><summary>{t('dataInfo')}</summary>

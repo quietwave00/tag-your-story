@@ -82,6 +82,10 @@
   line-height: 1;
 }
 
+.catalog-subject-info .catalog-album-title {
+  font-size: clamp(33px, 5.5vw, 70px);
+}
+
 .catalog-subject-meta {
   margin: 22px 0 0;
   color: var(--color-muted);

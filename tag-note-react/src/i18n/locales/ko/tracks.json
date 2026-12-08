@@ -5,7 +5,11 @@
     "resultsTitle": "검색 결과",
     "keywordLabel": "카탈로그 검색",
     "keywordPlaceholder": "트랙, 아티스트, 앨범 검색",
-    "sections": { "TRACK": "트랙", "ARTIST": "아티스트", "ALBUM": "앨범" },
+    "sections": {
+      "TRACK": "트랙",
+      "ARTIST": "아티스트",
+      "ALBUM": "앨범"
+    },
     "loadingAll": "검색 결과를 불러오는 중입니다",
     "loadingType": "{{type}} 결과를 불러오는 중입니다",
     "error": "{{type}} 검색 결과를 불러오지 못했습니다.",
@@ -36,8 +40,17 @@
     "albums": "앨범",
     "tracks": "트랙",
     "releaseTypeLabel": "발매 유형",
-    "releaseTypes": { "ALL": "전체", "SINGLE_EP": "싱글·EP", "ALBUM": "앨범", "COMPILATION": "컴필레이션" },
-    "releaseTypeNames": { "SINGLE_EP": "싱글·EP", "ALBUM": "앨범", "COMPILATION": "컴필레이션" },
+    "releaseTypes": {
+      "ALL": "전체",
+      "SINGLE_EP": "싱글·EP",
+      "ALBUM": "앨범",
+      "COMPILATION": "컴필레이션"
+    },
+    "releaseTypeNames": {
+      "SINGLE_EP": "싱글·EP",
+      "ALBUM": "앨범",
+      "COMPILATION": "컴필레이션"
+    },
     "releaseDate": "발매일",
     "trackCount": "트랙 {{count}}개",
     "duration": "{{minutes}}:{{seconds}}",
@@ -46,24 +59,11 @@
     "currentPage": "{{page}}페이지"
   },
   "subjectTags": {
-    "title": "시스템 태그",
+    "albumBased": "앨범 장르 기반",
+    "title": "#",
     "loading": "태그를 불러오는 중입니다.",
     "error": "태그를 불러오지 못했습니다.",
     "preview": "검증 전 태그",
     "empty": "표시할 태그가 없습니다."
-  },
-  "boards": {
-    "title": "태그 노트",
-    "write": "글 작성",
-    "loginRequired": "로그인 후 사용할 수 있습니다.",
-    "sortLabel": "태그 노트 정렬",
-    "latest": "최신순",
-    "popular": "추천순",
-    "loading": "태그 노트를 불러오는 중입니다 █",
-    "error": "태그 노트를 불러오지 못했습니다.",
-    "empty": "아직 작성된 태그 노트가 없습니다.",
-    "likeCount": "좋아요 {{count}}개",
-    "commentCount": "댓글 {{count}}개",
-    "pagination": "태그 노트 목록 페이지"
   }
 }

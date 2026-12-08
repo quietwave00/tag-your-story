@@ -1,19 +1,25 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n from '../i18n/index.js';
 import { authService } from '../services/authService.js';
 import { authStore } from '../store/authStore.js';
 import LoginPage from './LoginPage.jsx';
 import SignupPage from './SignupPage.jsx';
 
-function renderAuth() {
+function ReturnDestination() {
+  const location = useLocation();
+  return <><p>Return: {location.pathname}{location.search}{location.hash}</p><p>Back: {location.state?.returnTo?.path}</p></>;
+}
+
+function renderAuth(entry = '/login') {
   return render(
-    <MemoryRouter initialEntries={['/login']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/" element={<p>Home destination</p>} />
+        <Route path="/track/:id/:slug" element={<ReturnDestination />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -22,6 +28,7 @@ function renderAuth() {
 beforeEach(async () => {
   authStore.clear();
   localStorage.clear();
+  sessionStorage.clear();
   await i18n.changeLanguage('en');
   document.cookie = 'Authorization=; max-age=0; path=/';
   document.cookie = 'RefreshToken=; max-age=0; path=/';
@@ -62,6 +69,22 @@ describe('email authentication', () => {
     expect(await screen.findByText('Home destination')).toBeInTheDocument();
     expect(authStore.getState()).toMatchObject({ accessToken: 'access-token', isAuthenticated: true });
     expect(authStore.getState().nickname).toBe('Listener');
+  });
+
+  it('returns email login to the original URL with its navigation state', async () => {
+    vi.spyOn(authService, 'loginWithEmail').mockImplementation(async () => {
+      document.cookie = 'Authorization=Bearer%20access-token; path=/';
+      document.cookie = 'RefreshToken=Bearer%20refresh-token; path=/';
+      return { nickname: 'Listener' };
+    });
+    renderAuth({ pathname: '/login', state: { loginReturnTo: {
+      path: '/track/id/title?view=notes#saved', state: { returnTo: { path: '/search?keyword=Jazz', state: null } },
+    } } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with email' }));
+    expect(await screen.findByText('Return: /track/id/title?view=notes#saved')).toBeInTheDocument();
+    expect(screen.getByText('Back: /search?keyword=Jazz')).toBeInTheDocument();
   });
 
   it('does not claim an email login succeeded when session cookies are missing', async () => {

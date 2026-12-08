@@ -1,14 +1,19 @@
+import { userTagCollectionService } from '../services/userTagCollectionService.js';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n from '../i18n/index.js';
-import { boardService } from '../services/boardService.js';
-import { commentService } from '../services/commentService.js';
 import { trackService } from '../services/trackService.js';
 import { catalogSubjectTagsService } from '../services/catalogSubjectTagsService.js';
+import * as genreGraphService from '../services/genreGraphService.js';
+import { clearGenreGraphCache } from '../features/genreGraph/graphCache.js';
+import { LAYOUT_VERSION } from '../features/genreGraph/layoutSnapshot.js';
+
 import { authStore } from '../store/authStore.js';
 import TrackDetailPage from './TrackDetailPage.jsx';
 import { getDetailBackTarget } from '../utils/detailNavigation.js';
+
+vi.mock('../features/genreGraph/GenreCanvas.jsx', () => ({ default: () => <div data-testid="preview-canvas" /> }));
 
 function CurrentPath() {
   const location = useLocation();
@@ -19,44 +24,98 @@ function renderTrack(path = '/track/track-1/track-title') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <CurrentPath />
+      <Link to="/track/track-2/next">Next track</Link>
       <Routes>
         <Route path="/track/:trackId" element={<TrackDetailPage />} />
         <Route path="/track/:trackId/:slug" element={<TrackDetailPage />} />
         <Route path="/artist/:spotifyArtistId/:slug" element={<p>Artist destination</p>} />
         <Route path="/album/:spotifyAlbumId/:slug" element={<p>Album destination</p>} />
-        <Route path="/boards/new" element={<p>Board form destination</p>} />
-        <Route path="/boards/:boardId" element={<p>Board destination</p>} />
       </Routes>
     </MemoryRouter>,
   );
 }
 
 beforeEach(async () => {
+  clearGenreGraphCache();
+  vi.spyOn(genreGraphService, 'loadGenreGraph').mockResolvedValue({ schemaVersion: 1, graphVersion: 'v1', completeness: 'COMPLETE', nodes: [{ id: 'musicbrainz:genre:test', name: 'Graph genre' }], edges: [], layout: { graphVersion: 'v1', layoutVersion: LAYOUT_VERSION, positions: [{ id: 'musicbrainz:genre:test', x: 0, y: 0 }] } });
   localStorage.clear();
   authStore.clear();
   await i18n.changeLanguage('en');
   vi.spyOn(trackService, 'getDetailTrackById').mockResolvedValue({ trackId: 'track-1', title: 'Track title', artistName: 'Artist', albumName: 'Album', spotifyArtistId: 'artist-1', spotifyAlbumId: 'album-1' });
-  vi.spyOn(catalogSubjectTagsService, 'load').mockResolvedValue({ systemTags: [{ tagId: 1, name: 'Dream pop', score: 90 }], previewTags: [], tagDisplayStatus: 'CONFIRMED' });
-  vi.spyOn(boardService, 'getBoardListByTrackId').mockResolvedValue({ boardResponseList: [], totalCount: 0 });
-  vi.spyOn(boardService, 'getBoardByBoardId').mockResolvedValue({ likeCount: 3 });
-  vi.spyOn(commentService, 'getCommentCountByBoardId').mockResolvedValue({ count: 2 });
+  vi.spyOn(catalogSubjectTagsService, 'readStored').mockResolvedValue({ systemTags: [], tagDisplayStatus: 'EMPTY' });
+  vi.spyOn(catalogSubjectTagsService, 'importTrack').mockResolvedValue({ systemTags: [{ tagId: 1, name: 'Dream pop', score: 90, origin: 'TRACK', tagType: 'GENRE' }], previewTags: [], tagDisplayStatus: 'CONFIRMED' });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
 afterEach(() => {
   cleanup();
+  clearGenreGraphCache();
   vi.restoreAllMocks();
   authStore.clear();
 });
 
-describe('track board entry', () => {
-  it('shows artwork and note shaped skeletons while detail data is loading', () => {
+describe('track detail', () => {
+  it.each(['GENRE', 'STYLE', 'UNCLASSIFIED'])('opens a direct %s tag preview without additional catalog requests', async (tagType) => {
+    catalogSubjectTagsService.importTrack.mockResolvedValue({ tagDisplayStatus: 'CONFIRMED', systemTags: [
+      { tagId: 10, name: 'Direct tag', tagType, origin: 'TRACK', genreGraphNodeId: 'musicbrainz:genre:test' },
+    ] });
+    renderTrack();
+    const button = await screen.findByRole('button', { name: '#Direct tag' });
+    expect(genreGraphService.loadGenreGraph).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await screen.findByRole('dialog', { name: 'Graph genre' })).toBeInTheDocument();
+    expect(catalogSubjectTagsService.importTrack).toHaveBeenCalledTimes(1);
+    expect(catalogSubjectTagsService.readStored).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'Track title' })).toBeInTheDocument();
+  });
+
+  it('allows clicking the first album tag before import completes and preserves its open preview after replacement', async () => {
+    let finishImport;
+    catalogSubjectTagsService.importTrack.mockReturnValue(new Promise((resolve) => { finishImport = resolve; }));
+    catalogSubjectTagsService.readStored.mockResolvedValue({ tagDisplayStatus: 'CONFIRMED', systemTags: [
+      { tagId: 11, name: 'Early album style', tagType: 'STYLE', origin: 'ALBUM', genreGraphNodeId: 'musicbrainz:genre:test' },
+    ] });
+    renderTrack();
+    fireEvent.click(await screen.findByRole('button', { name: '#Early album style' }));
+    expect(await screen.findByRole('dialog', { name: 'Graph genre' })).toBeInTheDocument();
+    expect(screen.getByText('Based on album genres')).toBeInTheDocument();
+    expect(catalogSubjectTagsService.importTrack).toHaveBeenCalledTimes(1);
+    expect(catalogSubjectTagsService.readStored).toHaveBeenCalledTimes(1);
+    await act(async () => finishImport({ tagDisplayStatus: 'CONFIRMED', systemTags: [
+      { tagId: 12, name: 'Later direct genre', tagType: 'GENRE', origin: 'TRACK' },
+    ] }));
+    expect(screen.getByText('#Later direct genre')).toBeInTheDocument();
+    expect(screen.queryByText('#Early album style')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Graph genre' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close genre details' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens an album-origin tag returned by track import', async () => {
+    catalogSubjectTagsService.importTrack.mockResolvedValue({ tagDisplayStatus: 'CONFIRMED', systemTags: [
+      { tagId: 10, name: 'Inherited tag', tagType: 'UNCLASSIFIED', origin: 'ALBUM', genreGraphNodeId: 'musicbrainz:genre:test' },
+    ] });
+    renderTrack();
+    fireEvent.click(await screen.findByRole('button', { name: '#Inherited tag' }));
+    expect(await screen.findByRole('dialog', { name: 'Graph genre' })).toBeInTheDocument();
+    expect(catalogSubjectTagsService.importTrack).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['CONFIRMED', 'PREVIEW'])('keeps %s tags without node IDs as original plain text', async (status) => {
+    catalogSubjectTagsService.importTrack.mockResolvedValue(status === 'PREVIEW'
+      ? { tagDisplayStatus: status, previewTags: [{ name: 'Original tag', source: 'LASTFM' }] }
+      : { tagDisplayStatus: status, systemTags: [{ tagId: 10, name: 'Original tag', tagType: 'GENRE', origin: 'TRACK', genreGraphNodeId: null }] });
+    renderTrack();
+    fireEvent.click(await screen.findByText('#Original tag'));
+    expect(screen.queryByRole('button', { name: '#Original tag' })).not.toBeInTheDocument();
+    expect(genreGraphService.loadGenreGraph).not.toHaveBeenCalled();
+  });
+
+  it('shows an artwork skeleton while detail data is loading', () => {
     trackService.getDetailTrackById.mockReturnValue(new Promise(() => {}));
-    boardService.getBoardListByTrackId.mockReturnValue(new Promise(() => {}));
     renderTrack();
 
     expect(document.querySelector('.track-detail-card .track-detail-image.skeleton-block')).toBeInTheDocument();
-    expect(document.querySelectorAll('.board-list-skeleton .board-list-row')).toHaveLength(3);
     expect(screen.queryByRole('heading', { name: 'Track title' })).not.toBeInTheDocument();
   });
 
@@ -66,12 +125,83 @@ describe('track board entry', () => {
     expect(await screen.findByText('#Dream pop')).toBeInTheDocument();
     const hero = screen.getByRole('heading', { name: 'Track title' }).closest('.track-detail-content');
     expect(within(hero).getByText('#Dream pop')).toBeInTheDocument();
-    expect(within(hero).queryByRole('heading', { name: 'System tags' })).not.toBeInTheDocument();
-    expect(catalogSubjectTagsService.load).toHaveBeenCalledWith('TRACK', 'track-1', expect.any(AbortSignal));
+    expect(within(hero).queryByRole('heading', { name: '#' })).not.toBeInTheDocument();
+    expect(catalogSubjectTagsService.importTrack).toHaveBeenCalledWith('TRACK', 'track-1', expect.any(AbortSignal));
+  });
+
+  const albumResult = {
+    tagDisplayStatus: 'CONFIRMED',
+    systemTags: [
+      { tagId: 2, name: 'Ambient', origin: 'ALBUM', tagType: 'GENRE' },
+      { tagId: 3, name: 'UK', origin: 'ALBUM', tagType: 'COUNTRY' },
+    ],
+  };
+
+  it.each(['direct', 'empty', 'failure'])('shows saved album genres during import and handles %s', async (outcome) => {
+    let finishImport;
+    catalogSubjectTagsService.importTrack.mockImplementation(() => new Promise((resolve, reject) => {
+      finishImport = () => {
+        if (outcome === 'failure') reject(new Error('Import failed'));
+        else if (outcome === 'empty') resolve({ tagDisplayStatus: 'EMPTY' });
+        else resolve({ tagDisplayStatus: 'CONFIRMED', systemTags: [{ tagId: 1, name: 'Rock', origin: 'TRACK', tagType: 'GENRE' }] });
+      };
+    }));
+    let finishMetadata;
+    trackService.getDetailTrackById.mockImplementation(() => new Promise((resolve) => {
+      finishMetadata = () => resolve({ trackId: 'track-1', title: 'Track title', spotifyAlbumId: 'album-1' });
+    }));
+    catalogSubjectTagsService.readStored.mockResolvedValue(albumResult);
+    renderTrack();
+    expect(catalogSubjectTagsService.importTrack).toHaveBeenCalledTimes(1);
+    expect(catalogSubjectTagsService.readStored).not.toHaveBeenCalled();
+    await act(async () => finishMetadata());
+    expect(catalogSubjectTagsService.readStored).toHaveBeenCalledWith('ALBUM', 'album-1', expect.any(AbortSignal));
+    expect(await screen.findByText('#Ambient')).toBeInTheDocument();
+    expect(screen.getByText('Based on album genres')).toBeInTheDocument();
+    expect(screen.queryByText('#UK')).not.toBeInTheDocument();
+    await act(async () => finishImport());
+    if (outcome === 'direct') {
+      expect(screen.getByText('#Rock')).toBeInTheDocument();
+      expect(screen.queryByText('Based on album genres')).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText('#Ambient')).toBeInTheDocument();
+    }
+  });
+
+  it.each(['success', 'failure'])('keeps direct genres after a late album %s', async (outcome) => {
+    let finishAlbum;
+    catalogSubjectTagsService.readStored.mockImplementation(() => new Promise((resolve, reject) => {
+      finishAlbum = () => outcome === 'success' ? resolve(albumResult) : reject(new Error('Album missing'));
+    }));
+    renderTrack();
+    expect(await screen.findByText('#Dream pop')).toBeInTheDocument();
+    await act(async () => finishAlbum());
+    expect(screen.getByText('#Dream pop')).toBeInTheDocument();
+    expect(screen.queryByText('#Ambient')).not.toBeInTheDocument();
+  });
+
+  it('ignores outstanding tag responses after navigating to another track', async () => {
+    let finishImport;
+    let finishAlbum;
+    catalogSubjectTagsService.importTrack.mockImplementationOnce(() => new Promise((resolve) => {
+      finishImport = () => resolve(albumResult);
+    }));
+    catalogSubjectTagsService.readStored.mockImplementationOnce(() => new Promise((resolve) => {
+      finishAlbum = () => resolve(albumResult);
+    }));
+    renderTrack();
+    await screen.findByText('Track title');
+    trackService.getDetailTrackById.mockResolvedValue({ trackId: 'track-2', title: 'Next' });
+    fireEvent.click(screen.getByRole('link', { name: 'Next track' }));
+    expect(await screen.findByText('#Dream pop')).toBeInTheDocument();
+    await act(async () => { finishImport(); finishAlbum(); });
+    expect(screen.queryByText('#Ambient')).not.toBeInTheDocument();
+    expect(screen.getByText('#Dream pop')).toBeInTheDocument();
+    expect(catalogSubjectTagsService.readStored).toHaveBeenCalledTimes(1);
   });
 
   it('keeps track details visible when tag import fails', async () => {
-    catalogSubjectTagsService.load.mockRejectedValue(new Error('Import failed'));
+    catalogSubjectTagsService.importTrack.mockRejectedValue(new Error('Import failed'));
     renderTrack();
 
     expect(await screen.findByText('Track title')).toBeInTheDocument();
@@ -100,8 +230,8 @@ describe('track board entry', () => {
     renderTrack();
 
     expect(await screen.findByText('Track title')).toBeInTheDocument();
-    expect(screen.getByText('Artist')).toBeInTheDocument();
-    expect(screen.getByText('Album')).toBeInTheDocument();
+    expect(screen.getByText('Artist', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.getByText('Album', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Artist' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Album' })).not.toBeInTheDocument();
   });
@@ -112,73 +242,22 @@ describe('track board entry', () => {
     expect(trackService.getDetailTrackById).toHaveBeenCalledWith('track-1');
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
+});
 
-  it('shows a muted write action and a sign-in message to a guest', async () => {
+describe('track collection entry integration', () => {
+  it('queries the track identity on demand and returns focus after closing the tag picker', async () => {
+    authStore.setAccessToken('token');
+    vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function () { this.setAttribute('open', ''); });
+    vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function () { this.removeAttribute('open'); });
+    const get = vi.spyOn(userTagCollectionService, 'getForSubject').mockResolvedValue({ userTags: [], savedCatalog: null });
     renderTrack();
-
-    expect(await screen.findByText('Track title')).toBeInTheDocument();
-    expect(await screen.findByText('No tag notes have been written yet.')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Tag notes' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tag notes' })).toBeInTheDocument();
-    const writeButton = screen.getByRole('button', { name: 'WRITE A NOTE' });
-    expect(writeButton).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(writeButton);
-    expect(screen.getByText('Sign in to use this feature.')).toHaveAttribute('role', 'status');
-    expect(screen.queryByText('Track ID')).not.toBeInTheDocument();
-    expect(trackService.getDetailTrackById).toHaveBeenCalledWith('track-1');
-    expect(boardService.getBoardListByTrackId).toHaveBeenCalledWith('track-1', 'CREATED_AT', 1);
-  });
-
-  it('shows existing tag notes to a guest', async () => {
-    boardService.getBoardListByTrackId.mockResolvedValue({
-      boardResponseList: [{ boardId: 12, content: 'A listener note', nickname: 'Listener', createdAt: [2026, 11, 2], userTagNameList: { nameList: ['dream pop'] } }],
-      totalCount: 1,
-    });
-    renderTrack();
-
-    const note = await screen.findByRole('button', { name: /A listener note/ });
-    expect(note).toHaveClass('board-list-row');
-    expect(screen.getByText('#dream pop')).toBeInTheDocument();
-    expect(within(note).getByText('Listener')).toBeInTheDocument();
-    expect(within(note).getByText('11/2/2026')).toBeInTheDocument();
-    expect(await within(note).findByText('3 Likes')).toBeInTheDocument();
-    expect(within(note).getByText('2 Comments')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Tag notes' })).getByRole('list').querySelectorAll('li')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'WRITE A NOTE' })).toHaveAttribute('aria-disabled', 'true');
-  });
-
-  it('opens a pared-down board form in a modal and saves a note', async () => {
-    act(() => authStore.setAccessToken('access-token'));
-    const create = vi.spyOn(boardService, 'writeBoard').mockResolvedValue({ boardId: 'board-1' });
-    renderTrack();
-
-    const writeButton = await screen.findByRole('button', { name: 'WRITE A NOTE' });
-    fireEvent.click(writeButton);
-
-    const dialog = await screen.findByRole('dialog', { name: 'Write a tag note' });
-    expect(within(dialog).queryByRole('heading')).not.toBeInTheDocument();
-    expect(within(dialog).queryByText('User tags')).not.toBeInTheDocument();
-    expect(within(dialog).queryByText('Images')).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('textbox', { name: 'Story' })).not.toHaveAttribute('placeholder');
-
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Story' }), { target: { value: 'A listener note' } });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Enter a tag and press Enter' }), { target: { value: 'shoegaze' } });
-    fireEvent.keyDown(within(dialog).getByRole('textbox', { name: 'Enter a tag and press Enter' }), { key: 'Enter' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'WRITE' }));
-
-    expect(await screen.findByText('Board destination')).toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith({ content: 'A listener note', userTagList: ['shoegaze'], trackId: 'track-1' });
-  });
-
-  it('closes the create modal with Escape and returns focus to the write button', async () => {
-    act(() => authStore.setAccessToken('access-token'));
-    renderTrack();
-
-    const writeButton = await screen.findByRole('button', { name: 'WRITE A NOTE' });
-    fireEvent.click(writeButton);
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Write a tag note' }), { key: 'Escape' });
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(writeButton).toHaveFocus();
+    const save = await screen.findByRole('button', { name: 'Save to tags' });
+    expect(get).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    expect(await screen.findByRole('searchbox', { name: 'Search tags' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('TRACK', 'track-1', expect.any(AbortSignal));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
+    expect(save).toHaveFocus();
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

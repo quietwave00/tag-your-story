@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import NotificationCenter from '../../features/notifications/NotificationCenter.jsx';
 import UserAvatar from '../common/UserAvatar.jsx';
 import { useAuthStore } from '../../store/authStore.js';
 import { routes } from '../../utils/routes.js';
+import { createLoginState } from '../../utils/loginReturnTo.js';
 import logoUrl from '../../../assets/tagnote-logo-transparent.png';
 
 const navItems = [
@@ -14,6 +15,7 @@ const navItems = [
 
 export default function AppLayout() {
   const { t } = useTranslation('common');
+  const location = useLocation();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const nickname = useAuthStore((state) => state.nickname);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -61,6 +63,7 @@ export default function AppLayout() {
               <NavLink
                 className={({ isActive }) => `nav-link nav-login${isActive ? ' active' : ''}`}
                 to={routes.login}
+                state={createLoginState(location)}
               >
                 {t('navigation.login')}
               </NavLink>

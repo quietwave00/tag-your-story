@@ -17,6 +17,8 @@
 .genre-filters span { color: #777; font-size: 11px; }
 .genre-workspace { display: flex; height: max(420px, calc(100dvh - 280px)); min-height: 420px; overflow: hidden; background: #f2f2f2; border-radius: 8px; }
 .genre-canvas { flex: 1; min-width: 0; height: 100%; position: relative; overflow: hidden; touch-action: none; }
+/* Override the graph library's inline cursor only over a rendered genre label. */
+.genre-canvas--label-hovered canvas { cursor: pointer !important; }
 .genre-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; background: #f7f7f7e8; border-radius: 8px; }
 .genre-zoom button { width: 44px; font-size: 22px; }
 .genre-panel { flex: 0 0 320px; width: 320px; display: flex; flex-direction: column; background: #f9f9f9; padding: 16px; overflow: hidden; }
@@ -31,10 +33,12 @@
 .genre-related { width: 100%; min-height: 44px; text-align: left; border: 0; padding: 8px; background: transparent; border-radius: 8px; overflow-wrap: anywhere; cursor: pointer; }
 .genre-panel-body details { color: #666; margin: 0 8px 12px; overflow-wrap: anywhere; }
 .genre-panel-body summary, .genre-data summary { cursor: pointer; padding: 8px 0; }
-.genre-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
-.genre-key::before { content: ''; display: inline-block; width: 20px; border-top: 2px solid #516b60; margin-right: 6px; vertical-align: middle; }
-.genre-key--influences::before { border-color: #85634d; border-top-style: dashed; }
-.genre-key--fusion::before { border-color: #666083; }
+.genre-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 20px; color: #333; }
+.genre-key { display: flex; gap: 10px; align-items: flex-start; }
+.genre-key svg { flex-shrink: 0; margin-top: 1px; }
+.genre-key strong { font-size: 13px; font-weight: 650; }
+.genre-key p { margin: 5px 0 0; line-height: 1.6; color: #555; }
+.genre-legend-note { grid-column: 1 / -1; margin: 0; line-height: 1.6; color: #666; }
 .genre-data { margin-top: 20px; max-width: 720px; overflow-wrap: anywhere; }
 .genre-data dd { margin: 4px 0 12px; }
 .genre-loading { min-height: 420px; display: grid; place-items: center; width: 100%; }

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "generate:genre-layout": "node scripts/generate-genre-layout.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

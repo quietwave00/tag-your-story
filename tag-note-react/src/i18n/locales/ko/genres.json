@@ -17,9 +17,9 @@
     "FUSION": "융합"
   },
   "legendText": {
-    "SUBGENRE": "상위 → 하위 장르",
-    "INFLUENCES": "영향을 준 장르 → 받은 장르",
-    "FUSION": "재료 → 융합 결과"
+    "SUBGENRE": "A → B: B는 A에 속하는 세부 장르입니다.",
+    "INFLUENCES": "A → B: A가 B의 음악에 영향을 주었습니다. 하위 장르라는 뜻은 아닙니다.",
+    "FUSION": "A → B: A는 다른 장르와 함께 B를 형성한 재료 장르입니다."
   },
   "groups": {
     "SUBGENRE": {
@@ -40,6 +40,8 @@
   "retry": "다시 시도",
   "partial": "부분 수집 자료입니다. 일부 장르나 관계가 누락되어 있을 수 있습니다.",
   "invalidNode": "현재 자료에 없는 장르입니다. 전체 지도를 표시합니다.",
+  "previewMissing": "현재 지도에서 이 장르를 찾을 수 없습니다. 태그와 지도 자료의 버전이 다를 수 있습니다.",
+  "previewFullMap": "전체 지도 열기",
   "empty": "이 자료에는 장르가 없습니다.",
   "totals": "장르 {{nodes}}개 · 관계 {{edges}}개",
   "neighbors": "연결 장르: {{visible}} / {{total}}",
@@ -58,5 +60,11 @@
   "version": "자료 버전",
   "collected": "수집 시각",
   "scope": "수집 범위 / 상태",
-  "components": "연결 집합 {{count}}개 · 연결 없는 장르 {{isolated}}개"
+  "components": "연결 집합 {{count}}개 · 연결 없는 장르 {{isolated}}개",
+  "legendTitle": {
+    "SUBGENRE": "하위 장르 · 청록 실선",
+    "INFLUENCES": "음악적 영향 · 테라코타 물결선",
+    "FUSION": "장르의 융합 · 슬레이트 블루 파선"
+  },
+  "legendNote": "화살촉이 가리키는 장르가 B입니다. 선 모양은 관계의 종류를 나타내며 강도나 유사도를 뜻하지 않습니다. 장르를 선택하면 직접 연결된 관계가 진하게 표시됩니다."
 }

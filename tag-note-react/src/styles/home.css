@@ -20,21 +20,11 @@
   animation: logo-enter 480ms ease-out both;
 }
 
-.home-kicker,
-.home-archive-meta,
 .home-section-title,
-.home-message,
-.archive-source,
-.archive-index {
+.home-message {
   font-family: var(--font-mono);
   font-size: 11px;
   text-transform: uppercase;
-}
-
-.home-title,
-.home-title::after,
-.home-archive-meta {
-  display: none;
 }
 
 .track-search-form {
@@ -144,20 +134,10 @@
   padding-top: 0;
 }
 
-.home-section:last-of-type {
-  min-height: 320px;
-  padding-bottom: 86px;
-}
-
-.home-section:is(:hover, :focus-within) {
+.home-section:not([aria-busy="true"]):is(:hover, :focus-within) {
   opacity: 1;
   filter: none !important;
   transform: translateY(0);
-}
-
-.home-page:has(.home-section:is(:hover, :focus-within)) .home-section:not(:hover):not(:focus-within) {
-  opacity: 0.48;
-  filter: blur(4px);
 }
 
 .home-section-title {
@@ -203,60 +183,6 @@
   color: var(--color-invert-text);
   filter: blur(1.7px);
   transform: translateY(-2px);
-}
-
-.user-tag-list {
-  display: grid;
-  gap: 8px;
-  width: min(720px, 100%);
-}
-
-.archive-stream-item {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 10px;
-  align-items: baseline;
-}
-
-.home-tag-skeleton .archive-stream-item { align-items: center; min-height: 26px; }
-.home-tag-skeleton .archive-stream-item .skeleton-block:first-child { width: 25px; height: 12px; }
-.home-tag-skeleton .archive-stream-item .skeleton-block:last-child { width: 52%; height: 20px; }
-
-.archive-index,
-.archive-source {
-  color: var(--color-muted);
-}
-
-.archive-source {
-  display: none;
-}
-
-.user-tag-button {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: clamp(16px, 2.2vw, 24px);
-  font-weight: 640;
-  line-height: 1;
-  text-align: left;
-  text-transform: uppercase;
-  transition:
-    color 220ms linear,
-    background-color 220ms linear,
-    filter 640ms linear,
-    transform 280ms linear;
-}
-
-.user-tag-button:hover {
-  background: var(--color-invert);
-  color: var(--color-invert-text);
-  filter: blur(1.2px);
-  transform: translateX(4px);
 }
 
 .home-message {
@@ -344,10 +270,5 @@
   .track-search-button {
     width: 100%;
     min-height: 48px;
-  }
-
-  .home-page:has(.home-section:is(:hover, :focus-within)) .home-section:not(:hover):not(:focus-within) {
-    opacity: 0.72;
-    filter: blur(1.5px);
   }
 }

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import i18n from '../i18n/index.js';
 import { accountService } from '../services/accountService.js';
-import { likeService } from '../services/likeService.js';
 import { authStore } from '../store/authStore.js';
 import MyPage from './MyPage.jsx';
 
@@ -14,7 +13,6 @@ function renderPage() {
         <Route path="/my" element={<MyPage />} />
         <Route path="/login" element={<p>Login destination</p>} />
         <Route path="/" element={<p>Home destination</p>} />
-        <Route path="/boards/:boardId" element={<p>Board destination</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -32,22 +30,34 @@ afterEach(() => {
 });
 
 describe('my page', () => {
+  it('opens the existing settings from the profile action with the legacy likes entry removed', () => {
+    authStore.setAccessToken('access-token');
+    authStore.setNickname('Listener');
+    renderPage();
+
+    expect(screen.getByRole('heading', { name: 'Listener' })).toBeInTheDocument();
+    expect(screen.getByText('Your tag collection is coming soon.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Explore genres' })).toHaveAttribute('href', '/genres');
+    expect(screen.queryByRole('button', { name: 'Liked tags' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+    expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByLabelText('New nickname')).toHaveAttribute('placeholder', 'Listener');
+  });
+
+  it('keeps the Korean interface and the original nickname', async () => {
+    await i18n.changeLanguage('ko');
+    authStore.setAccessToken('access-token');
+    authStore.setNickname('Listener');
+    renderPage();
+
+    expect(screen.getByRole('heading', { name: 'Listener' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '프로필 편집' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '장르 둘러보기' })).toHaveAttribute('href', '/genres');
+  });
+
   it('sends guests to sign in', async () => {
     renderPage();
     expect(await screen.findByText('Login destination')).toBeInTheDocument();
-  });
-
-  it('shows a truthful tag state and loads liked boards using page one', async () => {
-    authStore.setAccessToken('access-token');
-    vi.spyOn(likeService, 'getMyLikedBoards').mockResolvedValue({ items: [{ boardId: 'board-1', author: 'Listener', content: 'A note' }], totalCount: 1 });
-    renderPage();
-
-    expect(screen.getByText('Your tag collection is coming soon.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Liked notes' }));
-    expect(await screen.findByText('A note')).toBeInTheDocument();
-    expect(likeService.getMyLikedBoards).toHaveBeenCalledWith(1);
-    fireEvent.click(screen.getByRole('link', { name: /A note/ }));
-    expect(screen.getByText('Board destination')).toBeInTheDocument();
   });
 
   it('requires a second action before account withdrawal', async () => {

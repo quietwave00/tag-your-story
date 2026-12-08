@@ -20,14 +20,15 @@
 | 상세 화면의 최대 폭·뒤로가기 시작점 | `src/styles/globals.css`의 `.detail-page-frame`, `.detail-back-button` | 상세 페이지 최상위에 공통 class를 붙이고 이동 대상 결정 |
 | 작성자 기본 아바타 | `src/components/common/UserAvatar.jsx`, `src/styles/globals.css`의 `.user-avatar` | 닉네임을 전달하고, 실제 닉네임 텍스트를 함께 표시 |
 | 데이터 조회 스켈레톤 블록 | `src/styles/globals.css`의 `.skeleton-block` | 단색 블록으로 실제 이미지·행·카드 배치를 닮은 구조와 번역된 숨김 `role="status"` 구성 |
-| 도메인별 댓글·알림 UI | `src/features/comments/CommentSection.jsx`, `src/features/notifications/NotificationCenter.jsx` | 해당 feature가 제공하는 props·이벤트 연결 |
+| 댓글 표현·알림 UI | `src/features/comments/CommentItem.jsx`, `src/features/comments/CommentWriteForm.jsx`, `src/features/notifications/NotificationCenter.jsx` | 해당 feature가 제공하는 props·이벤트 연결 |
+| 장르 지도와 상세 태그 미리보기 | `src/features/genreGraph/GenreCanvas.jsx`, `useGenreGraph.js`, `GenreLegend.jsx`, `SubjectGenreTags.jsx` | 상세는 대상별 key와 태그 상태를 SubjectGenreTags에 전달한다. 지도는 Canvas·좌표·관계 표현을 공유하며 useGenreGraph는 미리보기의 첫 클릭까지 활성화를 미룰 수 있다. |
 
 표에 없는 코드가 자동으로 공통 컴포넌트가 되는 것은 아니다. 같은 **의미와 상호작용**이 두 곳 이상에서 반복될 때 추출한다. 화면 하나에만 필요한 표현은 그 화면에 둔다. 공통 컴포넌트에 endpoint 호출이나 특정 페이지의 뒤로가기 목적지를 넣지 않는다.
 
 ## 상세 화면 필수 계약
 
-- Track·Artist·Album·Board 상세는 `BackButton`과 `useDetailScrollTop`을 사용한다. 화면별 뒤로가기 버튼·아이콘·진입 스크롤 effect를 새로 만들지 않는다.
-- 네 상세 화면의 최상위 래퍼는 `.detail-page-frame`을 사용해 `980px` 최대 폭과 동일한 뒤로가기 시작점을 공유한다. 페이지 CSS에서 별도의 최대 폭으로 재정의하지 않는다.
+- Track·Artist·Album 상세는 `BackButton`과 `useDetailScrollTop`을 사용한다. 화면별 뒤로가기 버튼·아이콘·진입 스크롤 effect를 새로 만들지 않는다.
+- 상세 화면의 최상위 래퍼는 `.detail-page-frame`을 사용해 `980px` 최대 폭과 동일한 뒤로가기 시작점을 공유한다. 페이지 CSS에서 별도의 최대 폭으로 재정의하지 않는다.
 - 훅에는 해당 상세의 ID를 전달한다. 대상 ID가 달라지거나 상세 화면에 새로 진입하면 첫 페인트 전에 `scrollTo(0, 0)`이 실행되어 뒤로가기 버튼이 보여야 한다.
 - 뒤로가기의 **목적지**는 페이지가 결정한다. 검색어·페이지·이전 상세 화면 등 기존 navigation state를 보존한다. 공통 버튼은 이동 정책을 갖지 않는다.
 - 목록 내부 페이징의 스크롤·focus는 상세 진입 스크롤과 별개로 해당 목록에서 처리한다.

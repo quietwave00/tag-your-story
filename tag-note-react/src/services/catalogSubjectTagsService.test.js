@@ -5,6 +5,19 @@ import { catalogSubjectTagsService } from './catalogSubjectTagsService.js';
 afterEach(() => vi.restoreAllMocks());
 
 describe('catalogSubjectTagsService', () => {
+  it('uses the track import response and reads the stored album independently', async () => {
+    const track = { tagDisplayStatus: 'EMPTY', systemTags: [] };
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ subjectType: 'TRACK', track });
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ tagDisplayStatus: 'EMPTY' });
+    const signal = new AbortController().signal;
+
+    await expect(catalogSubjectTagsService.importTrack('TRACK', 'track-1', signal)).resolves.toBe(track);
+    expect(get).not.toHaveBeenCalled();
+    await catalogSubjectTagsService.readStored('ALBUM', 'album/id', signal);
+    expect(post.mock.calls).toEqual([['/api/catalog/import', { subjectType: 'TRACK', spotifyId: 'track-1' }, { signal }]]);
+    expect(get.mock.calls).toEqual([['/api/catalog/albums/album%2Fid/tags', { signal }]]);
+  });
+
   it.each([
     ['TRACK', 'tracks'],
     ['ALBUM', 'albums'],

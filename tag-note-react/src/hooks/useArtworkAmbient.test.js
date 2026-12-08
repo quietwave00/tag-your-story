@@ -4,9 +4,9 @@ import { pickArtworkColors } from './useArtworkAmbient.js';
 describe('artwork ambient colors', () => {
   it('selects distinct representative colors and ignores transparent pixels', () => {
     const pixels = new Uint8ClampedArray([
-      ...Array(16).fill([240, 96, 48]).flat(),
-      ...Array(10).fill([48, 128, 224]).flat(),
-      ...Array(6).fill([224, 192, 48]).flat(),
+      ...Array(16).fill([240, 96, 48, 255]).flat(),
+      ...Array(10).fill([48, 128, 224, 255]).flat(),
+      ...Array(6).fill([224, 192, 48, 255]).flat(),
       16, 240, 16, 0,
     ]);
 
