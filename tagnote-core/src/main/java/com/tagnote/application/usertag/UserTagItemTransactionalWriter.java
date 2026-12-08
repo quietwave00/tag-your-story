@@ -11,7 +11,6 @@ import com.tagnote.application.usertag.model.UserTagItemSaveStatus;
 import com.tagnote.application.usertag.model.UserTagView;
 import com.tagnote.core.domain.user.UserEntity;
 import com.tagnote.core.domain.usertag.SavedCatalogEntity;
-import com.tagnote.core.domain.usertag.SavedCatalogSubjectType;
 import com.tagnote.core.domain.usertag.UserTagEntity;
 import com.tagnote.core.domain.usertag.UserTagItemEntity;
 import com.tagnote.core.domain.usertag.repository.UserTagRepository;
@@ -19,8 +18,10 @@ import com.tagnote.core.domain.usertag.service.UserTagService;
 import com.tagnote.core.exception.CustomException;
 import com.tagnote.core.exception.ExceptionCode;
 import com.tagnote.domain.catalog.album.AlbumEntity;
+import com.tagnote.domain.catalog.artist.ArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import com.tagnote.infrastructure.persistence.catalog.AlbumJpaRepository;
+import com.tagnote.infrastructure.persistence.catalog.ArtistJpaRepository;
 import com.tagnote.infrastructure.persistence.catalog.TrackJpaRepository;
 import com.tagnote.infrastructure.persistence.usertag.SavedCatalogJpaRepository;
 import com.tagnote.infrastructure.persistence.usertag.UserTagItemJpaRepository;
@@ -53,6 +54,7 @@ public class UserTagItemTransactionalWriter {
     private final UserTagItemJpaRepository userTagItemRepository;
     private final TrackJpaRepository trackRepository;
     private final AlbumJpaRepository albumRepository;
+    private final ArtistJpaRepository artistRepository;
 
     /*
      * 지정 태그 소유 검증 → 신규 태그 find-or-create → 저장 카탈로그 find-or-create와 메모 반영 → 없는 연결만 추가.
@@ -179,13 +181,22 @@ public class UserTagItemTransactionalWriter {
     }
 
     private SavedCatalogEntity createSavedCatalog(UserEntity owner, SavedCatalogSubject subject, String memo) {
-        if (subject.type() == SavedCatalogSubjectType.TRACK) {
-            TrackEntity track = trackRepository.findById(subject.catalogId())
-                    .orElseThrow(() -> new CustomException(ExceptionCode.TRACK_NOT_FOUND));
-            return SavedCatalogEntity.forTrack(owner, track, memo);
-        }
-        AlbumEntity album = albumRepository.findById(subject.catalogId())
-                .orElseThrow(() -> new CustomException(ExceptionCode.ALBUM_NOT_FOUND));
-        return SavedCatalogEntity.forAlbum(owner, album, memo);
+        return switch (subject.type()) {
+            case TRACK -> {
+                TrackEntity track = trackRepository.findById(subject.catalogId())
+                        .orElseThrow(() -> new CustomException(ExceptionCode.TRACK_NOT_FOUND));
+                yield SavedCatalogEntity.forTrack(owner, track, memo);
+            }
+            case ALBUM -> {
+                AlbumEntity album = albumRepository.findById(subject.catalogId())
+                        .orElseThrow(() -> new CustomException(ExceptionCode.ALBUM_NOT_FOUND));
+                yield SavedCatalogEntity.forAlbum(owner, album, memo);
+            }
+            case ARTIST -> {
+                ArtistEntity artist = artistRepository.findById(subject.catalogId())
+                        .orElseThrow(() -> new CustomException(ExceptionCode.ARTIST_NOT_FOUND));
+                yield SavedCatalogEntity.forArtist(owner, artist, memo);
+            }
+        };
     }
 }

@@ -1,20 +1,11 @@
 package com.tagnote.infrastructure.persistence.usertag;
 
-import com.tagnote.core.domain.board.BoardEntity;
-import com.tagnote.core.domain.board.BoardStatus;
-import com.tagnote.core.domain.boardusertag.BoardUserTagEntity;
-import com.tagnote.core.domain.boardusertag.repository.BoardUserTagRepository;
 import com.tagnote.core.domain.user.Role;
 import com.tagnote.core.domain.user.UserEntity;
 import com.tagnote.core.domain.user.UserStatus;
 import com.tagnote.core.domain.usertag.UserTagEntity;
 import com.tagnote.core.domain.usertag.repository.UserTagRepository;
-import com.tagnote.domain.catalog.album.AlbumEntity;
-import com.tagnote.domain.catalog.track.TrackEntity;
-import com.tagnote.infrastructure.persistence.board.BoardJpaRepository;
 import jakarta.persistence.PersistenceException;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -41,12 +32,6 @@ class UserTagJpaRepositoryTest {
 
     @Autowired
     private UserTagRepository userTagRepository;
-
-    @Autowired
-    private BoardJpaRepository boardRepository;
-
-    @Autowired
-    private BoardUserTagRepository boardUserTagRepository;
 
     @Autowired
     private TestEntityManager entityManager;
@@ -98,49 +83,6 @@ class UserTagJpaRepositoryTest {
                 .isInstanceOf(PersistenceException.class);
     }
 
-    @Test
-    void 같은_Board와_UserTag_연결_unique가_중복을_거부한다() {
-        UserEntity owner = persistUser("owner-1");
-        UserTagEntity tag = userTagRepository.saveAndFlush(UserTagEntity.create(owner, "Jazz"));
-        BoardEntity board = persistBoard(owner, "board-content", false);
-        boardUserTagRepository.saveAndFlush(BoardUserTagEntity.of(board, tag));
-
-        assertThatThrownBy(() -> boardUserTagRepository.saveAndFlush(BoardUserTagEntity.of(board, tag)))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void 공개조회는_exact_name이_같은_모든_owner의_POST_Board를_distinct로_조회한다() {
-        UserEntity firstOwner = persistUser("owner-1");
-        UserEntity secondOwner = persistUser("owner-2");
-        UserTagEntity firstJazz = userTagRepository.save(UserTagEntity.create(firstOwner, "Jazz"));
-        UserTagEntity firstFavorite = userTagRepository.save(UserTagEntity.create(firstOwner, "Favorite"));
-        UserTagEntity secondJazz = userTagRepository.save(UserTagEntity.create(secondOwner, "Jazz"));
-        UserTagEntity differentCase = userTagRepository.save(UserTagEntity.create(secondOwner, "JAZZ"));
-        userTagRepository.flush();
-
-        persistBoardWithTags(firstOwner, false, firstJazz, firstFavorite);
-        persistBoardWithTags(secondOwner, false, secondJazz);
-        persistBoardWithTags(secondOwner, false, differentCase);
-        persistBoardWithTags(firstOwner, true, firstJazz);
-        entityManager.flush();
-        entityManager.clear();
-
-        Statistics statistics = entityManager.getEntityManager().getEntityManagerFactory()
-                .unwrap(SessionFactory.class)
-                .getStatistics();
-        statistics.clear();
-
-        List<BoardEntity> boards = boardRepository.findBoardsByUserTagName("Jazz", BoardStatus.POST);
-        boards.forEach(board -> board.getUserEntity().getNickname());
-
-        assertThat(boards).hasSize(2);
-        assertThat(boards).allMatch(board -> board.getStatus() == BoardStatus.POST);
-        assertThat(boards).extracting(board -> board.getUserEntity().getUserKey())
-                .containsExactlyInAnyOrder("owner-1", "owner-2");
-        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1L);
-    }
-
     private UserEntity persistUser(String userKey) {
         UserEntity user = UserEntity.builder()
                 .userKey(userKey)
@@ -150,34 +92,5 @@ class UserTagJpaRepositoryTest {
                 .userStatus(UserStatus.ACTIVE)
                 .build();
         return entityManager.persistAndFlush(user);
-    }
-
-    private BoardEntity persistBoard(UserEntity owner, String content, boolean removed) {
-        BoardEntity board = BoardEntity.createForTrack(content, owner, persistTrack());
-        if (removed) {
-            board.delete();
-        }
-        return boardRepository.saveAndFlush(board);
-    }
-
-    private void persistBoardWithTags(UserEntity owner, boolean removed, UserTagEntity... tags) {
-        BoardEntity board = BoardEntity.createForTrack("content", owner, persistTrack());
-        if (removed) {
-            board.delete();
-        }
-        boardRepository.saveAndFlush(board);
-        boardUserTagRepository.saveAll(
-                java.util.Arrays.stream(tags).map(tag -> BoardUserTagEntity.of(board, tag)).toList()
-        );
-    }
-
-    private TrackEntity persistTrack() {
-        String suffix = java.util.UUID.randomUUID().toString();
-        AlbumEntity album = entityManager.persistAndFlush(AlbumEntity.create(
-                "album-" + suffix, "album-" + suffix, 2026
-        ));
-        return entityManager.persistAndFlush(TrackEntity.create(
-                "track-" + suffix, "track-" + suffix, null, 1000, album
-        ));
     }
 }

@@ -32,6 +32,7 @@ create table artist
     name           varchar(255) not null,
     spotify_id     varchar(255) not null,
     musicbrainz_id varchar(255),
+    image_url      varchar(1000),
 
     constraint uk_artist_spotify_id unique (spotify_id),
     index idx_artist_musicbrainz_id (musicbrainz_id),
@@ -46,6 +47,7 @@ create table album
     title        varchar(255) not null,
     spotify_id   varchar(255) not null,
     release_year int,
+    image_url    varchar(1000),
 
     constraint uk_album_spotify_id unique (spotify_id),
     index idx_album_title (title)
@@ -196,60 +198,20 @@ create table subject_tag_resolved
     index idx_subject_tag_resolved_subject_score (subject_type, subject_id, score)
 ) ENGINE = InnoDB;
 
-create table board
-(
-    board_id   varchar(255)  not null primary key,
-    created_at datetime(6)   not null,
-    updated_at datetime(6)   not null,
-    content    longtext      not null,
-    count      int default 0 not null,
-    status     varchar(255)  not null,
-    track_id   bigint,
-    album_id   bigint,
-    user_id    bigint        not null,
-    like_count int default 0 not null,
-    constraint fk_board_user foreign key (user_id) references users (user_id),
-    constraint fk_board_track foreign key (track_id) references track (track_id),
-    constraint fk_board_album foreign key (album_id) references album (album_id),
-    constraint ck_board_exactly_one_subject check (
-        (track_id is not null and album_id is null)
-        or (track_id is null and album_id is not null)
-    ),
-    index idx_board_user_created (user_id, created_at),
-    index idx_board_track_created (track_id, created_at),
-    index idx_board_album_created (album_id, created_at),
-    index idx_board_status_created (status, created_at),
-    index idx_board_like_count (like_count)
-) ENGINE = InnoDB;
-
-create table comments
-(
-    comment_id bigint auto_increment primary key,
-    created_at datetime(6)  not null,
-    updated_at datetime(6)  not null,
-    content    varchar(255) not null,
-    status     varchar(255) not null,
-    board_id   varchar(255) not null,
-    parent_id  bigint,
-    user_id    bigint       not null,
-
-    foreign key (board_id) references board (board_id),
-    foreign key (user_id) references users (user_id),
-    foreign key (parent_id) references comments (comment_id)
-) ENGINE = InnoDB;
-
 create table user_tag
 (
     user_tag_id    bigint auto_increment primary key,
     user_id        bigint       not null,
     name           varchar(255) character set utf8mb4 collate utf8mb4_bin not null,
     visibility     varchar(10)  default 'PUBLIC' not null,
+    like_count     bigint       default 0 not null,
     created_at     datetime(6)  not null,
     updated_at     datetime(6)  not null,
 
     constraint uk_user_tag_owner_name unique (user_id, name),
     foreign key (user_id) references users (user_id),
-    index idx_user_tag_name_owner (name, user_id)
+    index idx_user_tag_name_owner (name, user_id),
+    index idx_user_tag_like_count (like_count)
 ) ENGINE = InnoDB;
 
 create table saved_catalog
@@ -260,6 +222,7 @@ create table saved_catalog
     subject_id       bigint       not null,
     track_id         bigint,
     album_id         bigint,
+    artist_id        bigint,
     memo             varchar(500),
     created_at       datetime(6)  not null,
     updated_at       datetime(6)  not null,
@@ -268,11 +231,14 @@ create table saved_catalog
     constraint fk_saved_catalog_user foreign key (user_id) references users (user_id),
     constraint fk_saved_catalog_track foreign key (track_id) references track (track_id),
     constraint fk_saved_catalog_album foreign key (album_id) references album (album_id),
+    constraint fk_saved_catalog_artist foreign key (artist_id) references artist (artist_id),
     constraint ck_saved_catalog_subject check (
-        (subject_type = 'TRACK' and track_id is not null and album_id is null and subject_id = track_id)
-        or (subject_type = 'ALBUM' and album_id is not null and track_id is null and subject_id = album_id)
+        (subject_type = 'TRACK' and track_id is not null and album_id is null and artist_id is null and subject_id = track_id)
+        or (subject_type = 'ALBUM' and album_id is not null and track_id is null and artist_id is null and subject_id = album_id)
+        or (subject_type = 'ARTIST' and artist_id is not null and track_id is null and album_id is null and subject_id = artist_id)
     ),
-    index idx_saved_catalog_subject (subject_type, subject_id)
+    index idx_saved_catalog_subject (subject_type, subject_id),
+    index idx_saved_catalog_artist (artist_id)
 ) ENGINE = InnoDB;
 
 create table user_tag_item
@@ -289,44 +255,36 @@ create table user_tag_item
     index idx_user_tag_item_tag_created (user_tag_id, created_at)
 ) ENGINE = InnoDB;
 
-create table board_user_tag
+create table user_tag_comment
 (
-    board_user_tag_id bigint auto_increment primary key,
-    board_id         varchar(255) not null,
-    user_tag_id       bigint       not null,
-    created_at        datetime(6)   not null,
-    updated_at        datetime(6)   not null,
+    user_tag_comment_id bigint auto_increment primary key,
+    user_tag_id         bigint       not null,
+    user_id             bigint       not null,
+    parent_id           bigint,
+    content             varchar(255) not null,
+    status              varchar(10)  not null,
+    created_at          datetime(6)  not null,
+    updated_at          datetime(6)  not null,
 
-    constraint uk_board_user_tag_board_tag unique (board_id, user_tag_id),
-    foreign key (user_tag_id) references user_tag (user_tag_id),
-    foreign key (board_id) references board (board_id),
-    index idx_board_user_tag_tag_board (user_tag_id, board_id)
+    constraint fk_user_tag_comment_user_tag foreign key (user_tag_id) references user_tag (user_tag_id),
+    constraint fk_user_tag_comment_user foreign key (user_id) references users (user_id),
+    constraint fk_user_tag_comment_parent foreign key (parent_id) references user_tag_comment (user_tag_comment_id),
+    index idx_user_tag_comment_tag_parent_created (user_tag_id, parent_id, created_at),
+    index idx_user_tag_comment_parent (parent_id)
 ) ENGINE = InnoDB;
 
-create table files
+create table user_tag_like
 (
-    file_id    bigint auto_increment primary key,
-    file_level varchar(255) not null,
-    file_name  varchar(255) not null,
-    file_path  varchar(255) not null,
-    board_id   varchar(255) not null,
-    status     varchar(255) not null,
+    user_tag_like_id bigint auto_increment primary key,
+    user_id          bigint      not null,
+    user_tag_id      bigint      not null,
+    created_at       datetime(6) not null,
 
-    foreign key (board_id) references board (board_id)
-) ENGINE = InnoDB;
-
-create table board_like
-(
-    like_id  bigint auto_increment primary key,
-    board_id varchar(255) not null,
-    user_id  bigint       not null,
-    created_at datetime(6) not null,
-
-    constraint fk_board_like_board foreign key (board_id) references board (board_id),
-    constraint fk_board_like_user foreign key (user_id) references users (user_id),
-    constraint uk_board_like_user_board unique (user_id, board_id),
-    index idx_board_like_user_created (user_id, created_at),
-    index idx_board_like_board_created (board_id, created_at)
+    constraint uk_user_tag_like_user_tag unique (user_id, user_tag_id),
+    constraint fk_user_tag_like_user foreign key (user_id) references users (user_id),
+    constraint fk_user_tag_like_user_tag foreign key (user_tag_id) references user_tag (user_tag_id),
+    index idx_user_tag_like_user_created (user_id, created_at),
+    index idx_user_tag_like_tag (user_tag_id)
 ) ENGINE = InnoDB;
 
 create table notification

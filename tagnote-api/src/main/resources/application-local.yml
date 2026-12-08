@@ -1,0 +1,10 @@
+# API 웹 프로세스의 local(H2 메모리 DB) 기동 시에만 MusicBrainz 장르 태그 시드를 적재한다.
+# tagnote-core 테스트도 local 프로필을 쓰므로 core 설정이 아닌 API 모듈에 둔다.
+# Hibernate DDL 이후 실행된다(application-jpa.yml의 defer-datasource-initialization).
+# 작업 디렉터리가 프로젝트 루트(IDE)든 tagnote-api(bootRun)든 존재하는 경로 하나만 실행된다.
+spring:
+  sql:
+    init:
+      data-locations:
+        - optional:file:tagnote-batch/data/genre-graph/musicbrainz-genre-graph-5c2684b8-f38e-4c56-a3a1-a56d2a79814a.local.sql
+        - optional:file:../tagnote-batch/data/genre-graph/musicbrainz-genre-graph-5c2684b8-f38e-4c56-a3a1-a56d2a79814a.local.sql

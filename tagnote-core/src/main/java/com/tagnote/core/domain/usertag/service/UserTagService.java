@@ -21,12 +21,6 @@ public class UserTagService {
 
     private final UserTagRepository userTagRepository;
 
-    public List<UserTagEntity> makeUserTagList(UserEntity owner, List<String> userTagNameList) {
-        return makeUserTags(owner, userTagNameList.stream()
-                .map(name -> new UserTagSpec(name, UserTagVisibility.PUBLIC))
-                .toList());
-    }
-
     /*
      * (owner, name) exact-name find-or-create. 기존 태그는 visibility를 바꾸지 않고 재사용하며,
      * 신규 태그만 요청 visibility(기본 PUBLIC)로 생성한다. 같은 요청의 같은 이름은 처음 값을 사용한다.

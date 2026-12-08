@@ -3,6 +3,7 @@ package com.tagnote.application.usertag;
 import com.tagnote.application.catalog.detail.model.AlbumDetail;
 import com.tagnote.application.catalog.detail.model.TrackDetail;
 import com.tagnote.application.catalog.selection.AlbumSelectionService;
+import com.tagnote.application.catalog.selection.ArtistSelectionService;
 import com.tagnote.application.catalog.selection.TrackSelectionService;
 import com.tagnote.application.usertag.model.SaveUserTagItemCommand;
 import com.tagnote.application.usertag.model.SavedCatalogSubject;
@@ -15,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /*
- * 컬렉션 쓰기 유스케이스. Catalog selection(Spotify import·enrichment)은 트랜잭션 밖에서 먼저 수행하고,
+ * 컬렉션 쓰기 유스케이스. Catalog selection(Spotify import·enrichment, Artist는 최소 import)은 트랜잭션 밖에서 먼저 수행하고,
  * 확보한 Catalog PK로 쓰기 트랜잭션을 시작한다.
  */
 @Service
@@ -24,6 +25,7 @@ public class UserTagItemCommandService {
 
     private final TrackSelectionService trackSelectionService;
     private final AlbumSelectionService albumSelectionService;
+    private final ArtistSelectionService artistSelectionService;
     private final UserTagItemTransactionalWriter writer;
 
     public UserTagItemSaveResult save(SaveUserTagItemCommand command) {
@@ -44,11 +46,17 @@ public class UserTagItemCommandService {
     }
 
     private SavedCatalogSubject selectSubject(SavedCatalogSubjectType type, String spotifyId) {
-        if (type == SavedCatalogSubjectType.TRACK) {
-            TrackDetail detail = trackSelectionService.select(spotifyId);
-            return new SavedCatalogSubject(type, detail.track().getCatalogTrackId());
-        }
-        AlbumDetail detail = albumSelectionService.select(spotifyId);
-        return new SavedCatalogSubject(type, detail.album().getAlbumId());
+        return switch (type) {
+            case TRACK -> {
+                TrackDetail detail = trackSelectionService.select(spotifyId);
+                yield new SavedCatalogSubject(type, detail.track().getCatalogTrackId());
+            }
+            case ALBUM -> {
+                AlbumDetail detail = albumSelectionService.select(spotifyId);
+                yield new SavedCatalogSubject(type, detail.album().getAlbumId());
+            }
+            // Artist는 시스템 태그 수집 없이 최소 import만 한다(COLLECTION-005).
+            case ARTIST -> new SavedCatalogSubject(type, artistSelectionService.select(spotifyId));
+        };
     }
 }

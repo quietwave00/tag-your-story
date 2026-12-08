@@ -28,6 +28,22 @@ class SpotifyTrackMetadataAdapterTest {
     }
 
     @Test
+    void 트랙_메타데이터는_소속_앨범의_대표_이미지를_담고_images가_없으면_null이다() {
+        when(client.track("t1")).thenReturn(SpotifyFixtures.read("""
+                {"id":"t1","name":"Title","duration_ms":1000,"artists":[{"id":"a","name":"A"}],
+                 "album":{"id":"al","name":"Album","artists":[{"id":"a","name":"A"}],
+                  "images":[{"url":"https://img/cover"}]}}
+                """, SpotifyJson.Track.class));
+        when(client.track("t2")).thenReturn(SpotifyFixtures.read("""
+                {"id":"t2","name":"Title","duration_ms":1000,"artists":[{"id":"a","name":"A"}],
+                 "album":{"id":"al","name":"Album","artists":[{"id":"a","name":"A"}]}}
+                """, SpotifyJson.Track.class));
+
+        assertThat(adapter.getTrack("t1").getAlbumImageUrl()).isEqualTo("https://img/cover");
+        assertThat(adapter.getTrack("t2").getAlbumImageUrl()).isNull();
+    }
+
+    @Test
     void missing_track_artists_rejects_import() {
         com.tagnote.infrastructure.external.spotify.dto.SpotifyJson.Track track = SpotifyFixtures.read("""
                 {"id":"t1","name":"Title","duration_ms":240000,"artists":[],"album":{"id":"al","name":"Album"}}

@@ -4,6 +4,7 @@ import com.tagnote.core.domain.user.UserEntity;
 import com.tagnote.core.domain.usertag.SavedCatalogEntity;
 import com.tagnote.core.domain.usertag.SavedCatalogSubjectType;
 import com.tagnote.domain.catalog.album.AlbumEntity;
+import com.tagnote.domain.catalog.artist.ArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import org.junit.jupiter.api.Test;
 
@@ -46,8 +47,28 @@ class SavedCatalogEntityTest {
     }
 
     @Test
+    void Artist_저장_카탈로그는_subject_type과_subject_id를_Artist_PK에_맞춘다() {
+        ArtistEntity artist = mock(ArtistEntity.class);
+        when(artist.getArtistId()).thenReturn(30L);
+
+        SavedCatalogEntity saved = SavedCatalogEntity.forArtist(owner, artist, "아티스트 메모");
+
+        assertThat(saved.getSubjectType()).isEqualTo(SavedCatalogSubjectType.ARTIST);
+        assertThat(saved.getSubjectId()).isEqualTo(30L);
+        assertThat(saved.getArtist()).isSameAs(artist);
+        assertThat(saved.getTrack()).isNull();
+        assertThat(saved.getAlbum()).isNull();
+        assertThat(saved.getMemo()).isEqualTo("아티스트 메모");
+    }
+
+    @Test
     void PK가_없는_Catalog로는_저장_카탈로그를_만들지_않는다() {
         assertThatThrownBy(() -> SavedCatalogEntity.forTrack(owner, track(null), null))
+                .isInstanceOf(NullPointerException.class);
+        // 영속화 전 Artist는 PK가 null이다(Mockito mock은 Long getter에 0L을 돌려주므로 실제 객체를 쓴다).
+        assertThatThrownBy(() -> SavedCatalogEntity.forArtist(owner, ArtistEntity.create("artist", "spotify-artist"), null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> SavedCatalogEntity.forArtist(owner, null, null))
                 .isInstanceOf(NullPointerException.class);
     }
 

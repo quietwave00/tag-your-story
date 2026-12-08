@@ -5,6 +5,7 @@ import com.tagnote.application.catalog.detail.model.TrackDetail;
 import com.tagnote.application.catalog.importer.model.ImportedAlbum;
 import com.tagnote.application.catalog.importer.model.ImportedTrack;
 import com.tagnote.application.catalog.selection.AlbumSelectionService;
+import com.tagnote.application.catalog.selection.ArtistSelectionService;
 import com.tagnote.application.catalog.selection.TrackSelectionService;
 import com.tagnote.application.usertag.model.SaveUserTagItemCommand;
 import com.tagnote.application.usertag.model.SavedCatalogSubject;
@@ -36,6 +37,8 @@ class UserTagItemCommandServiceTest {
     @Mock
     private AlbumSelectionService albumSelectionService;
     @Mock
+    private ArtistSelectionService artistSelectionService;
+    @Mock
     private UserTagItemTransactionalWriter writer;
 
     @InjectMocks
@@ -64,6 +67,27 @@ class UserTagItemCommandServiceTest {
 
         assertThat(service.save(command)).isSameAs(result);
         verify(trackSelectionService, never()).select(any());
+    }
+
+    @Test
+    void ARTIST_저장은_시스템_태그_수집_없이_Artist_최소_import로_확보한_Catalog_PK로_쓰기를_시작한다() {
+        SaveUserTagItemCommand command = command(SavedCatalogSubjectType.ARTIST, "spotify-artist");
+        UserTagItemSaveResult result = new UserTagItemSaveResult(300L, null, List.of());
+        when(artistSelectionService.select("spotify-artist")).thenReturn(30L);
+        when(writer.save(command, new SavedCatalogSubject(SavedCatalogSubjectType.ARTIST, 30L))).thenReturn(result);
+
+        assertThat(service.save(command)).isSameAs(result);
+        verifyNoInteractions(trackSelectionService, albumSelectionService);
+    }
+
+    @Test
+    void ARTIST_selection이_실패하면_쓰기_트랜잭션을_시작하지_않는다() {
+        SaveUserTagItemCommand command = command(SavedCatalogSubjectType.ARTIST, "unavailable");
+        when(artistSelectionService.select("unavailable"))
+                .thenThrow(new CustomException(ExceptionCode.SPOTIFY_EXCEPTION));
+
+        assertThatThrownBy(() -> service.save(command)).isInstanceOf(CustomException.class);
+        verifyNoInteractions(writer);
     }
 
     @Test

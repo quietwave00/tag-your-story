@@ -1,6 +1,5 @@
 package com.tagnote.core.domain.event.publisher;
 
-import com.tagnote.core.domain.board.service.Board;
 import com.tagnote.core.domain.notification.NotificationType;
 import com.tagnote.core.domain.notification.adaptor.NotificationAdaptor;
 import com.tagnote.core.domain.notification.service.Notification;
@@ -18,18 +17,10 @@ public class CommonEventPublisher {
     private final ApplicationEventPublisher eventPublisher;
 
     /*
-     * 댓글 알림 이벤트를 발행한다.
+     * 태그(컬렉션) 댓글·좋아요 알림 이벤트를 발행한다. 기존 흐름대로 커밋 후 저장·전송한다.
      */
-    public void onEventFromComment(User user, Board board) {
-        Notification notification = Notification.create(user, board, NotificationType.COMMENT);
-        eventPublisher.publishEvent(NotificationAdaptor.of(notification));
-    }
-
-    /*
-     * 좋아요 알림 이벤트를 발행한다.
-     */
-    public void onEventFromLike(User user, Board board) {
-        Notification notification = Notification.create(user, board, NotificationType.LIKE);
+    public void onUserTagEvent(User publisher, Long ownerUserId, Long userTagId, NotificationType type) {
+        Notification notification = Notification.forUserTag(publisher, ownerUserId, userTagId, type);
         eventPublisher.publishEvent(NotificationAdaptor.of(notification));
     }
 }

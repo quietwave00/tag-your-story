@@ -1,6 +1,7 @@
 package com.tagnote.domain.catalog.artist;
 
 import com.tagnote.core.domain.BaseTime;
+import com.tagnote.domain.catalog.CatalogImageUrl;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -39,12 +40,37 @@ public class ArtistEntity extends BaseTime {
     @Column(name = "musicbrainz_id")
     private String musicbrainzId;
 
-    private ArtistEntity(String name, String spotifyId) {
+    /*
+     * 아티스트 대표 이미지 URL(COLLECTION-005). Track/Album credit으로 생긴 Artist는 null이고,
+     * Artist를 컬렉션에 저장할 때 Spotify Artist 조회로 채운다. 이미지가 없으면 null이다.
+     */
+    @Column(name = "image_url", length = CatalogImageUrl.MAX_LENGTH)
+    private String imageUrl;
+
+    private ArtistEntity(String name, String spotifyId, String imageUrl) {
         this.name = name;
         this.spotifyId = spotifyId;
+        this.imageUrl = CatalogImageUrl.normalize(imageUrl);
     }
 
     public static ArtistEntity create(String name, String spotifyId) {
-        return new ArtistEntity(name, spotifyId);
+        return create(name, spotifyId, null);
+    }
+
+    public static ArtistEntity create(String name, String spotifyId, String imageUrl) {
+        return new ArtistEntity(name, spotifyId, imageUrl);
+    }
+
+    public boolean hasImage() {
+        return imageUrl != null;
+    }
+
+    /*
+     * 이미지가 비어 있을 때만 채운다. 이미 저장된 값은 덮어쓰지 않는다.
+     */
+    public void fillImageUrlIfMissing(String imageUrl) {
+        if (this.imageUrl == null) {
+            this.imageUrl = CatalogImageUrl.normalize(imageUrl);
+        }
     }
 }

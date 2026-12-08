@@ -22,8 +22,10 @@ import com.tagnote.core.domain.usertag.service.UserTagSpec;
 import com.tagnote.core.exception.CustomException;
 import com.tagnote.core.exception.ExceptionCode;
 import com.tagnote.domain.catalog.album.AlbumEntity;
+import com.tagnote.domain.catalog.artist.ArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import com.tagnote.infrastructure.persistence.catalog.AlbumJpaRepository;
+import com.tagnote.infrastructure.persistence.catalog.ArtistJpaRepository;
 import com.tagnote.infrastructure.persistence.catalog.TrackJpaRepository;
 import com.tagnote.infrastructure.persistence.usertag.SavedCatalogJpaRepository;
 import com.tagnote.infrastructure.persistence.usertag.UserTagCollectionJpaTestConfiguration;
@@ -73,6 +75,8 @@ class UserTagItemTransactionalWriterTest {
     @Autowired
     private AlbumJpaRepository albumRepository;
     @Autowired
+    private ArtistJpaRepository artistRepository;
+    @Autowired
     private TestEntityManager entityManager;
 
     private UserTagItemTransactionalWriter writer;
@@ -86,7 +90,7 @@ class UserTagItemTransactionalWriterTest {
                 entityManager.find(UserEntity.class, invocation.getArgument(0, Long.class)));
         writer = new UserTagItemTransactionalWriter(
                 guard, userTagRepository, new UserTagService(userTagRepository),
-                savedCatalogRepository, userTagItemRepository, trackRepository, albumRepository
+                savedCatalogRepository, userTagItemRepository, trackRepository, albumRepository, artistRepository
         );
         owner = persistUser("owner");
         other = persistUser("other");
@@ -198,6 +202,37 @@ class UserTagItemTransactionalWriterTest {
         SavedCatalogEntity saved = savedCatalogRepository.findById(result.savedCatalogId()).orElseThrow();
         assertThat(saved.getSubjectType()).isEqualTo(SavedCatalogSubjectType.ALBUM);
         assertThat(saved.getSubjectId()).isEqualTo(album.getAlbumId());
+    }
+
+    @Test
+    void Artist도_저장_카탈로그로_저장하고_다시_저장하면_재사용한다() {
+        UserTagEntity tag = tag(owner, "최애");
+        UserTagEntity another = tag(owner, "공연");
+        ArtistEntity artist = entityManager.persistAndFlush(
+                ArtistEntity.create("artist", "artist-" + UUID.randomUUID(), "https://img/artist"));
+        SavedCatalogSubject subject = new SavedCatalogSubject(SavedCatalogSubjectType.ARTIST, artist.getArtistId());
+
+        UserTagItemSaveResult first = writer.save(command(List.of(tag.getUserTagId()), List.of(), "memo"), subject);
+        UserTagItemSaveResult again = writer.save(
+                command(List.of(tag.getUserTagId(), another.getUserTagId()), List.of(), null), subject);
+
+        SavedCatalogEntity saved = savedCatalogRepository.findById(first.savedCatalogId()).orElseThrow();
+        assertThat(saved.getSubjectType()).isEqualTo(SavedCatalogSubjectType.ARTIST);
+        assertThat(saved.getSubjectId()).isEqualTo(artist.getArtistId());
+        assertThat(again.savedCatalogId()).isEqualTo(first.savedCatalogId());
+        assertThat(again.memo()).isEqualTo("memo");
+        assertThat(again.userTags()).extracting(SavedUserTag::result)
+                .containsExactly(UserTagItemSaveStatus.ALREADY_SAVED, UserTagItemSaveStatus.CREATED);
+        assertThat(savedCatalogRepository.count()).isEqualTo(1L);
+    }
+
+    @Test
+    void 없는_Artist_PK로는_저장하지_않고_ARTIST_NOT_FOUND다() {
+        UserTagEntity tag = tag(owner, "최애");
+
+        assertCode(() -> writer.save(command(List.of(tag.getUserTagId()), List.of(), null),
+                        new SavedCatalogSubject(SavedCatalogSubjectType.ARTIST, 999_999L)),
+                ExceptionCode.ARTIST_NOT_FOUND);
     }
 
     @Test

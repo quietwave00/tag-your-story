@@ -21,13 +21,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface UserTagApi {
 
     @Operation(summary = "카탈로그를 내 태그 여러 개에 저장",
-            description = "인증 필요. Spotify ID로 Track/Album을 Catalog에 확보(필요 시 import)한 뒤, 지정한 내 태그와 "
+            description = "인증 필요. Spotify ID로 Track/Album/Artist를 Catalog에 확보(필요 시 import)한 뒤, 지정한 내 태그와 "
                     + "새 태그에 한 번에 저장한다. 저장 카탈로그는 사용자당 카탈로그 1건이고 메모도 1개다. "
-                    + "이미 연결된 태그는 오류 없이 ALREADY_SAVED로 응답한다.")
+                    + "이미 연결된 태그는 오류 없이 ALREADY_SAVED로 응답한다. "
+                    + "ARTIST는 시스템 태그 수집 없이 이름·이미지만 저장하는 최소 import다. Catalog에 없으면 Spotify Artist를 "
+                    + "조회해 만들고, 이미 있지만 이미지가 없으면 Spotify를 조회해 이미지를 채운다(이 이미지 조회 실패는 "
+                    + "저장을 막지 않는다).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공. 다음 오류는 기존 정책상 HTTP 200, success=false와 "
                     + "response.exceptionCode/status로 표현: USER_TAG_NOT_FOUND(404, 없는 userTagId), "
-                    + "USER_TAG_ACCESS_DENIED(403, 타인 태그 지정), TRACK_NOT_FOUND/ALBUM_NOT_FOUND(404), "
+                    + "USER_TAG_ACCESS_DENIED(403, 타인 태그 지정), TRACK_NOT_FOUND/ALBUM_NOT_FOUND/ARTIST_NOT_FOUND(404), "
                     + "SPOTIFY_EXCEPTION(503, selection 실패. DB 쓰기 없음), USER_NOT_FOUND(404), USER_INACTIVE(403), "
                     + "ACCOUNT_WITHDRAWN(401)", useReturnTypeSchema = true),
             @ApiResponse(responseCode = "400", description = "subjectType/spotifyId 누락, 태그 미지정, 빈 태그 이름, "
@@ -54,9 +57,9 @@ public interface UserTagApi {
     })
     ApiResult<MyUserTagListResponse> getMyUserTags(
             @Parameter(name = "subjectType", in = ParameterIn.QUERY, required = false,
-                    description = "TRACK 또는 ALBUM. spotifyId와 함께 전달") SavedCatalogSubjectType subjectType,
+                    description = "TRACK, ALBUM 또는 ARTIST. spotifyId와 함께 전달") SavedCatalogSubjectType subjectType,
             @Parameter(name = "spotifyId", in = ParameterIn.QUERY, required = false,
-                    description = "Spotify Track ID 또는 Album ID. subjectType과 함께 전달") String spotifyId,
+                    description = "Spotify Track ID, Album ID 또는 Artist ID. subjectType과 함께 전달") String spotifyId,
             @Parameter(hidden = true) Long userId
     );
 
@@ -106,6 +109,20 @@ public interface UserTagApi {
     ApiResult<Void> removeItem(
             @Parameter(name = "userTagId", in = ParameterIn.PATH, required = true) Long userTagId,
             @Parameter(name = "savedCatalogId", in = ParameterIn.PATH, required = true) Long savedCatalogId,
+            @Parameter(hidden = true) Long userId
+    );
+
+    @Operation(summary = "태그 삭제", description = "인증 및 태그 소유자 필요(COLLECTION-003, ADR-040). 하드 삭제이며 되돌릴 수 없다. "
+            + "태그, 태그의 항목, 댓글, 좋아요, 이 태그의 COMMENT·LIKE 알림을 함께 지운다. 다른 태그에 남지 않은 저장 카탈로그는 "
+            + "메모와 함께 삭제한다. PRIVATE 태그와 다른 사용자가 좋아요·댓글을 단 태그도 삭제할 수 있다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "빈 ApiResult 성공. 다음 오류는 기존 정책상 HTTP 200, success=false와 "
+                    + "response.exceptionCode/status로 표현: USER_TAG_NOT_FOUND(404), USER_TAG_ACCESS_DENIED(403, 다른 사용자의 태그), "
+                    + "USER_NOT_FOUND(404), USER_INACTIVE(403), ACCOUNT_WITHDRAWN(401)", useReturnTypeSchema = true),
+            @ApiResponse(responseCode = "403", description = "미인증 사용자", content = @Content)
+    })
+    ApiResult<Void> deleteUserTag(
+            @Parameter(name = "userTagId", in = ParameterIn.PATH, required = true) Long userTagId,
             @Parameter(hidden = true) Long userId
     );
 }

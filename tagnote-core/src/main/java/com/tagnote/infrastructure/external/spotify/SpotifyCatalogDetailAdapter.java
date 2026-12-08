@@ -172,7 +172,7 @@ public class SpotifyCatalogDetailAdapter implements SpotifyCatalogDetailProvider
     }
 
     private String imageUrl(Image[] images) {
-        return images == null || images.length == 0 || images[0] == null || images[0].getUrl() == null
-                ? NO_IMAGE : images[0].getUrl();
+        String url = SpotifyImages.firstUrl(images);
+        return url == null ? NO_IMAGE : url;
     }
 }

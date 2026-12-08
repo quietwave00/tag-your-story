@@ -33,7 +33,8 @@ public class SpotifyTrackMetadataAdapter implements SpotifyTrackMetadataProvider
                 requireText(album.getId(), "Spotify album id"),
                 requireText(album.getName(), "Spotify album title"),
                 releaseYear(album.getReleaseDate()),
-                artists(album.getArtists(), "album")
+                artists(album.getArtists(), "album"),
+                SpotifyImages.firstUrl(album.getImages())
         );
     }
 

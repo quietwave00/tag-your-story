@@ -1,6 +1,7 @@
 package com.tagnote.domain.catalog.album;
 
 import com.tagnote.core.domain.BaseTime;
+import com.tagnote.domain.catalog.CatalogImageUrl;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -35,16 +36,38 @@ public class AlbumEntity extends BaseTime {
     @Column(name = "spotify_id", nullable = false)
     private String spotifyId;
 
+    public static final int MAX_IMAGE_URL_LENGTH = CatalogImageUrl.MAX_LENGTH;
+
     @Column(name = "release_year")
     private Integer releaseYear;
 
-    private AlbumEntity(String title, String spotifyId, Integer releaseYear) {
+    /*
+     * 커버 이미지 URL. Spotify에 이미지가 없으면 null이다. Track 커버도 소속 Album의 이 값을 쓴다.
+     */
+    @Column(name = "image_url", length = MAX_IMAGE_URL_LENGTH)
+    private String imageUrl;
+
+    private AlbumEntity(String title, String spotifyId, Integer releaseYear, String imageUrl) {
         this.title = title;
         this.spotifyId = spotifyId;
         this.releaseYear = releaseYear;
+        this.imageUrl = CatalogImageUrl.normalize(imageUrl);
     }
 
     public static AlbumEntity create(String title, String spotifyId, Integer releaseYear) {
-        return new AlbumEntity(title, spotifyId, releaseYear);
+        return create(title, spotifyId, releaseYear, null);
+    }
+
+    public static AlbumEntity create(String title, String spotifyId, Integer releaseYear, String imageUrl) {
+        return new AlbumEntity(title, spotifyId, releaseYear, imageUrl);
+    }
+
+    /*
+     * 커버 이미지가 비어 있을 때만 채운다. 이미 저장된 값은 덮어쓰지 않는다.
+     */
+    public void fillImageUrlIfMissing(String imageUrl) {
+        if (this.imageUrl == null) {
+            this.imageUrl = CatalogImageUrl.normalize(imageUrl);
+        }
     }
 }

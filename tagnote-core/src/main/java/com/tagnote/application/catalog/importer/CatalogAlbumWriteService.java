@@ -42,7 +42,7 @@ public class CatalogAlbumWriteService {
                         bySpotifyId.put(saved.getSpotifyId(), saved);
                     });
             AlbumEntity album = albums.saveAndFlush(AlbumEntity.create(
-                    metadata.title(), metadata.spotifyId(), metadata.releaseYear()));
+                    metadata.title(), metadata.spotifyId(), metadata.releaseYear(), metadata.imageUrl()));
             credits.saveAll(metadata.artists().stream()
                     .map(artist -> AlbumArtistEntity.create(album,
                             bySpotifyId.get(artist.getSpotifyArtistId()), artist.getPosition()))

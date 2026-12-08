@@ -3,6 +3,7 @@ package com.tagnote.core.domain.usertag;
 import com.tagnote.core.domain.BaseTime;
 import com.tagnote.core.domain.user.UserEntity;
 import com.tagnote.domain.catalog.album.AlbumEntity;
+import com.tagnote.domain.catalog.artist.ArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -27,8 +28,12 @@ import java.util.Objects;
         indexes = @Index(name = "idx_saved_catalog_subject", columnList = "subject_type,subject_id")
 )
 @Check(name = "ck_saved_catalog_subject", constraints =
-        "(subject_type = 'TRACK' and track_id is not null and album_id is null and subject_id = track_id)"
-                + " or (subject_type = 'ALBUM' and album_id is not null and track_id is null and subject_id = album_id)")
+        "(subject_type = 'TRACK' and track_id is not null and album_id is null and artist_id is null"
+                + " and subject_id = track_id)"
+                + " or (subject_type = 'ALBUM' and album_id is not null and track_id is null and artist_id is null"
+                + " and subject_id = album_id)"
+                + " or (subject_type = 'ARTIST' and artist_id is not null and track_id is null and album_id is null"
+                + " and subject_id = artist_id)")
 public class SavedCatalogEntity extends BaseTime {
 
     public static final int MAX_MEMO_LENGTH = 500;
@@ -56,16 +61,21 @@ public class SavedCatalogEntity extends BaseTime {
     @JoinColumn(name = "album_id")
     private AlbumEntity album;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "artist_id")
+    private ArtistEntity artist;
+
     @Column(length = MAX_MEMO_LENGTH)
     private String memo;
 
     private SavedCatalogEntity(UserEntity owner, SavedCatalogSubjectType subjectType, Long subjectId,
-                               TrackEntity track, AlbumEntity album, String memo) {
+                               TrackEntity track, AlbumEntity album, ArtistEntity artist, String memo) {
         this.owner = Objects.requireNonNull(owner, "Saved catalog owner must not be null");
         this.subjectType = subjectType;
         this.subjectId = subjectId;
         this.track = track;
         this.album = album;
+        this.artist = artist;
         this.memo = normalizeMemo(memo);
     }
 
@@ -75,13 +85,19 @@ public class SavedCatalogEntity extends BaseTime {
     public static SavedCatalogEntity forTrack(UserEntity owner, TrackEntity track, String memo) {
         Objects.requireNonNull(track, "Saved catalog track must not be null");
         Long trackId = Objects.requireNonNull(track.getTrackId(), "Saved catalog track id must not be null");
-        return new SavedCatalogEntity(owner, SavedCatalogSubjectType.TRACK, trackId, track, null, memo);
+        return new SavedCatalogEntity(owner, SavedCatalogSubjectType.TRACK, trackId, track, null, null, memo);
     }
 
     public static SavedCatalogEntity forAlbum(UserEntity owner, AlbumEntity album, String memo) {
         Objects.requireNonNull(album, "Saved catalog album must not be null");
         Long albumId = Objects.requireNonNull(album.getAlbumId(), "Saved catalog album id must not be null");
-        return new SavedCatalogEntity(owner, SavedCatalogSubjectType.ALBUM, albumId, null, album, memo);
+        return new SavedCatalogEntity(owner, SavedCatalogSubjectType.ALBUM, albumId, null, album, null, memo);
+    }
+
+    public static SavedCatalogEntity forArtist(UserEntity owner, ArtistEntity artist, String memo) {
+        Objects.requireNonNull(artist, "Saved catalog artist must not be null");
+        Long artistId = Objects.requireNonNull(artist.getArtistId(), "Saved catalog artist id must not be null");
+        return new SavedCatalogEntity(owner, SavedCatalogSubjectType.ARTIST, artistId, null, null, artist, memo);
     }
 
     public void changeMemo(String memo) {

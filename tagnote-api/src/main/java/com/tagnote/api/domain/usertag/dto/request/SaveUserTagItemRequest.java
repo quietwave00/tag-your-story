@@ -26,11 +26,11 @@ public class SaveUserTagItemRequest {
 
     @NotNull(message = "subjectType은 필수입니다.")
     @Schema(description = "저장 대상 Catalog 종류", requiredMode = Schema.RequiredMode.REQUIRED,
-            allowableValues = {"TRACK", "ALBUM"})
+            allowableValues = {"TRACK", "ALBUM", "ARTIST"})
     private SavedCatalogSubjectType subjectType;
 
     @NotBlank(message = "spotifyId는 비어 있을 수 없습니다.")
-    @Schema(description = "대상 Spotify Track ID 또는 Album ID", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "대상 Spotify Track ID, Album ID 또는 Artist ID", requiredMode = Schema.RequiredMode.REQUIRED)
     private String spotifyId;
 
     @Size(max = SavedCatalogEntity.MAX_MEMO_LENGTH, message = "memo는 500자 이하여야 합니다.")

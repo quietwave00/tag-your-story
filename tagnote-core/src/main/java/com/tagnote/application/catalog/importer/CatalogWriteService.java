@@ -60,7 +60,8 @@ public class CatalogWriteService {
             album = albumRepository.saveAndFlush(AlbumEntity.create(
                     metadata.getAlbumTitle(),
                     metadata.getSpotifyAlbumId(),
-                    metadata.getReleaseYear()
+                    metadata.getReleaseYear(),
+                    metadata.getAlbumImageUrl()
             ));
             AlbumEntity savedAlbum = album;
             albumArtistRepository.saveAll(metadata.getAlbumArtists().stream()
@@ -72,6 +73,8 @@ public class CatalogWriteService {
                     .toList());
             albumArtists = toImportedArtists(metadata.getAlbumArtists(), artistsBySpotifyId);
         } else {
+            // 이미 로드한 Album이라 추가 SELECT 없이, 커버가 비어 있을 때만 dirty checking으로 채운다.
+            album.fillImageUrlIfMissing(metadata.getAlbumImageUrl());
             albumArtists = albumArtistRepository
                     .findAllByAlbumAlbumIdOrderByPositionAsc(album.getAlbumId())
                     .stream()

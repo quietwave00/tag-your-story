@@ -15,8 +15,10 @@ import com.tagnote.core.domain.usertag.repository.UserTagRepository;
 import com.tagnote.core.exception.CustomException;
 import com.tagnote.core.exception.ExceptionCode;
 import com.tagnote.domain.catalog.album.AlbumEntity;
+import com.tagnote.domain.catalog.artist.ArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import com.tagnote.infrastructure.persistence.catalog.AlbumJpaRepository;
+import com.tagnote.infrastructure.persistence.catalog.ArtistJpaRepository;
 import com.tagnote.infrastructure.persistence.catalog.TrackJpaRepository;
 import jakarta.persistence.PersistenceException;
 import org.hibernate.SessionFactory;
@@ -58,6 +60,8 @@ class UserTagItemJpaRepositoryTest {
     @Autowired
     private AlbumJpaRepository albumRepository;
     @Autowired
+    private ArtistJpaRepository artistRepository;
+    @Autowired
     private TestEntityManager entityManager;
 
     private UserTagQueryService queryService;
@@ -66,7 +70,8 @@ class UserTagItemJpaRepositoryTest {
     @BeforeEach
     void setUp() {
         queryService = new UserTagQueryService(
-                userTagRepository, savedCatalogRepository, userTagItemRepository, trackRepository, albumRepository
+                userTagRepository, savedCatalogRepository, userTagItemRepository, trackRepository, albumRepository,
+                artistRepository
         );
         owner = persistUser("owner");
     }
@@ -175,6 +180,32 @@ class UserTagItemJpaRepositoryTest {
         assertThat(result.userTags()).extracting(MyUserTag::saved).containsExactly(false);
         assertThat(result.savedCatalog()).isNull();
         assertThat(albumRepository.count()).isEqualTo(albumCount);
+    }
+
+    @Test
+    void ARTIST_대상이면_Artist_저장여부와_메모를_반환하고_Catalog에_없는_Artist는_import하지_않는다() {
+        UserTagEntity favorite = userTagRepository.save(UserTagEntity.create(owner, "최애"));
+        UserTagEntity other = userTagRepository.save(UserTagEntity.create(owner, "기타"));
+        ArtistEntity artist = entityManager.persistAndFlush(
+                ArtistEntity.create("artist", "artist-" + UUID.randomUUID()));
+        SavedCatalogEntity saved = savedCatalogRepository.save(SavedCatalogEntity.forArtist(owner, artist, "아티스트 메모"));
+        userTagItemRepository.save(UserTagItemEntity.of(favorite, saved));
+        entityManager.flush();
+        entityManager.clear();
+        long artistCount = artistRepository.count();
+
+        MyUserTags result = queryService.getMyUserTags(owner.getUserId(), SavedCatalogSubjectType.ARTIST,
+                artist.getSpotifyId());
+        MyUserTags notImported = queryService.getMyUserTags(owner.getUserId(), SavedCatalogSubjectType.ARTIST,
+                "not-imported");
+
+        assertThat(result.userTags()).extracting(MyUserTag::name).containsExactly("기타", "최애");
+        assertThat(result.userTags()).extracting(MyUserTag::saved).containsExactly(false, true);
+        assertThat(result.savedCatalog().memo()).isEqualTo("아티스트 메모");
+        assertThat(notImported.userTags()).extracting(MyUserTag::saved).containsOnly(false);
+        assertThat(notImported.savedCatalog()).isNull();
+        assertThat(artistRepository.count()).isEqualTo(artistCount);
+        assertThat(other.getUserTagId()).isNotNull();
     }
 
     @Test

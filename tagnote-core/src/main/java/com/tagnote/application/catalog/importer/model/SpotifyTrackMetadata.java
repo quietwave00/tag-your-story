@@ -18,6 +18,10 @@ public class SpotifyTrackMetadata {
     private final String albumTitle;
     private final Integer releaseYear;
     private final List<SpotifyArtistMetadata> albumArtists;
+    /*
+     * 소속 Album의 Spotify 대표 커버 이미지. 없으면 null이다.
+     */
+    private final String albumImageUrl;
 
     public static SpotifyTrackMetadata of(
             String spotifyTrackId,
@@ -30,6 +34,22 @@ public class SpotifyTrackMetadata {
             Integer releaseYear,
             List<SpotifyArtistMetadata> albumArtists
     ) {
+        return of(spotifyTrackId, title, isrc, durationMs, trackArtists, spotifyAlbumId, albumTitle, releaseYear,
+                albumArtists, null);
+    }
+
+    public static SpotifyTrackMetadata of(
+            String spotifyTrackId,
+            String title,
+            String isrc,
+            Integer durationMs,
+            List<SpotifyArtistMetadata> trackArtists,
+            String spotifyAlbumId,
+            String albumTitle,
+            Integer releaseYear,
+            List<SpotifyArtistMetadata> albumArtists,
+            String albumImageUrl
+    ) {
         return SpotifyTrackMetadata.builder()
                 .spotifyTrackId(spotifyTrackId)
                 .title(title)
@@ -40,6 +60,7 @@ public class SpotifyTrackMetadata {
                 .albumTitle(albumTitle)
                 .releaseYear(releaseYear)
                 .albumArtists(List.copyOf(albumArtists))
+                .albumImageUrl(albumImageUrl)
                 .build();
     }
 }

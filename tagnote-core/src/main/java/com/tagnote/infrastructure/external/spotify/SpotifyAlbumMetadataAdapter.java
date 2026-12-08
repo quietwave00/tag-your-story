@@ -43,6 +43,7 @@ public class SpotifyAlbumMetadataAdapter implements SpotifyAlbumMetadataProvider
         Integer releaseYear = releaseDate != null && releaseDate.length() >= 4
                 && releaseDate.substring(0, 4).chars().allMatch(Character::isDigit)
                 ? Integer.valueOf(releaseDate.substring(0, 4)) : null;
-        return new SpotifyAlbumMetadata(album.getId(), album.getName(), releaseYear, artists);
+        return new SpotifyAlbumMetadata(album.getId(), album.getName(), releaseYear, artists,
+                SpotifyImages.firstUrl(album.getImages()));
     }
 }

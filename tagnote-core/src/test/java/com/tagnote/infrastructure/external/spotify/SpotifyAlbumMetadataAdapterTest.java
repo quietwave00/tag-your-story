@@ -21,4 +21,20 @@ class SpotifyAlbumMetadataAdapterTest {
         assertThat(result.artists()).extracting(a -> a.getSpotifyArtistId() + ":" + a.getPosition())
                 .containsExactly("a:0", "b:1");
     }
+
+    @Test
+    void 앨범_대표_이미지를_메타데이터에_담고_이미지가_없으면_null이다() {
+        SpotifyHttpClient client = mock(SpotifyHttpClient.class);
+        when(client.album("al")).thenReturn(SpotifyFixtures.read("""
+                {"id":"al","name":"Album","artists":[{"id":"a","name":"A"}],
+                 "images":[{"url":"https://img/large"},{"url":"https://img/small"}]}
+                """, SpotifyJson.Album.class));
+        when(client.album("none")).thenReturn(SpotifyFixtures.read("""
+                {"id":"none","name":"Album","artists":[{"id":"a","name":"A"}],"images":[]}
+                """, SpotifyJson.Album.class));
+        SpotifyAlbumMetadataAdapter adapter = new SpotifyAlbumMetadataAdapter(client);
+
+        assertThat(adapter.getAlbum("al").imageUrl()).isEqualTo("https://img/large");
+        assertThat(adapter.getAlbum("none").imageUrl()).isNull();
+    }
 }

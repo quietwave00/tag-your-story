@@ -1,6 +1,5 @@
 package com.tagnote.core.domain.notification.service;
 
-import com.tagnote.core.domain.board.service.Board;
 import com.tagnote.core.domain.notification.NotificationEntity;
 import com.tagnote.core.domain.notification.NotificationType;
 import com.tagnote.core.domain.user.service.User;
@@ -28,14 +27,14 @@ public class Notification {
     private Boolean isRead;
 
     /*
-     * 비즈니스 로직
+     * 태그(컬렉션) 댓글·좋아요 알림(COLLECTION-003). 수신자는 태그 소유자, contentId는 태그 ID다.
      */
-    public static Notification create(User user, Board board, NotificationType type) {
+    public static Notification forUserTag(User publisher, Long ownerUserId, Long userTagId, NotificationType type) {
         return Notification.builder()
-                .publisher(user)
-                .subscriber(board.getUser())
+                .publisher(publisher)
+                .subscriber(User.builder().userId(ownerUserId).build())
                 .type(type)
-                .contentId(board.getBoardId())
+                .contentId(String.valueOf(userTagId))
                 .isRead(false)
                 .build();
     }

@@ -8,6 +8,7 @@ import com.tagnote.api.domain.usertag.dto.response.MyUserTagListResponse;
 import com.tagnote.api.domain.usertag.dto.response.SaveUserTagItemResponse;
 import com.tagnote.api.domain.usertag.dto.response.SavedCatalogResponse;
 import com.tagnote.api.domain.usertag.dto.response.UserTagResponse;
+import com.tagnote.application.usertag.UserTagDeletionService;
 import com.tagnote.application.usertag.UserTagItemCommandService;
 import com.tagnote.application.usertag.UserTagQueryService;
 import com.tagnote.core.domain.usertag.SavedCatalogSubjectType;
@@ -25,6 +26,7 @@ public class UserTagController implements UserTagApi {
 
     private final UserTagItemCommandService commandService;
     private final UserTagQueryService queryService;
+    private final UserTagDeletionService deletionService;
 
     /*
      * 카탈로그를 내 태그 여러 개에 저장한다.
@@ -87,6 +89,17 @@ public class UserTagController implements UserTagApi {
                                       @PathVariable("savedCatalogId") Long savedCatalogId,
                                       @CurrentUserId Long userId) {
         commandService.removeItem(userId, userTagId, savedCatalogId);
+        return ApiUtils.success();
+    }
+
+    /*
+     * 내 태그를 삭제한다(댓글·좋아요·알림·항목 포함 하드 삭제).
+     */
+    @PreAuthorize("hasRole('USER')")
+    @DeleteMapping("/user-tags/{userTagId}")
+    @Override
+    public ApiResult<Void> deleteUserTag(@PathVariable("userTagId") Long userTagId, @CurrentUserId Long userId) {
+        deletionService.delete(userId, userTagId);
         return ApiUtils.success();
     }
 }

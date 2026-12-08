@@ -3,6 +3,7 @@ package com.tagnote.api.domain.usertag;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tagnote.api.auth.PrincipalDetails;
 import com.tagnote.api.support.WebMvcMethodSecurityTestConfig;
+import com.tagnote.application.usertag.UserTagDeletionService;
 import com.tagnote.application.usertag.UserTagItemCommandService;
 import com.tagnote.application.usertag.UserTagQueryService;
 import com.tagnote.application.usertag.model.MyUserTag;
@@ -62,6 +63,37 @@ class UserTagControllerTest {
     @MockBean
     private UserTagQueryService queryService;
 
+    @MockBean
+    private UserTagDeletionService deletionService;
+
+    @Test
+    void 태그_삭제는_소유자_id와_태그_id를_전달한다() throws Exception {
+        mockMvc.perform(delete("/api/user-tags/{userTagId}", 11L)
+                        .with(user(new PrincipalDetails(1L, Role.ROLE_USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        verify(deletionService).delete(1L, 11L);
+    }
+
+    @Test
+    void 태그_삭제는_인증이_없으면_차단된다() throws Exception {
+        mockMvc.perform(delete("/api/user-tags/{userTagId}", 11L))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(deletionService);
+    }
+
+    @Test
+    void 타인_태그_삭제는_USER_TAG_ACCESS_DENIED_403으로_응답한다() throws Exception {
+        doThrow(new CustomException(ExceptionCode.USER_TAG_ACCESS_DENIED)).when(deletionService).delete(1L, 99L);
+
+        mockMvc.perform(delete("/api/user-tags/{userTagId}", 99L)
+                        .with(user(new PrincipalDetails(1L, Role.ROLE_USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.response.exceptionCode").value("USER_TAG_ACCESS_DENIED"))
+                .andExpect(jsonPath("$.response.status").value(403));
+    }
+
     @Test
     void 카탈로그를_여러_태그에_저장하고_태그별_결과를_반환한다() throws Exception {
         when(commandService.save(any())).thenReturn(new UserTagItemSaveResult(100L, "메모", List.of(
@@ -115,7 +147,45 @@ class UserTagControllerTest {
     void subjectType이나_spotifyId가_없으면_400이다() throws Exception {
         assertSaveBadRequest(saveBody(null, "spotify-track", null, List.of(11L), null));
         assertSaveBadRequest(saveBody("TRACK", " ", null, List.of(11L), null));
-        assertSaveBadRequest(saveBody("ARTIST", "spotify-artist", null, List.of(11L), null));
+        assertSaveBadRequest(saveBody("PLAYLIST", "spotify-playlist", null, List.of(11L), null));
+    }
+
+    @Test
+    void ARTIST도_저장_요청으로_허용하고_subjectType을_전달한다() throws Exception {
+        when(commandService.save(any())).thenReturn(new UserTagItemSaveResult(200L, null, List.of(
+                new SavedUserTag(11L, "최애", UserTagVisibility.PUBLIC, UserTagItemSaveStatus.CREATED)
+        )));
+
+        mockMvc.perform(post("/api/user-tags/items")
+                        .with(user(new PrincipalDetails(1L, Role.ROLE_USER)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(saveBody(
+                                "ARTIST", "spotify-artist", null, List.of(11L), null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.response.savedCatalogId").value(200));
+
+        ArgumentCaptor<SaveUserTagItemCommand> captor = ArgumentCaptor.forClass(SaveUserTagItemCommand.class);
+        verify(commandService).save(captor.capture());
+        assertThat(captor.getValue().subjectType()).isEqualTo(SavedCatalogSubjectType.ARTIST);
+        assertThat(captor.getValue().spotifyId()).isEqualTo("spotify-artist");
+    }
+
+    @Test
+    void 내_태그_목록은_ARTIST_대상도_조회한다() throws Exception {
+        when(queryService.getMyUserTags(1L, SavedCatalogSubjectType.ARTIST, "spotify-artist")).thenReturn(new MyUserTags(
+                List.of(new MyUserTag(11L, "최애", UserTagVisibility.PUBLIC, 1L, true)),
+                new SavedCatalogView(200L, null)
+        ));
+
+        mockMvc.perform(get("/api/users/me/user-tags")
+                        .with(user(new PrincipalDetails(1L, Role.ROLE_USER)))
+                        .param("subjectType", "ARTIST")
+                        .param("spotifyId", "spotify-artist"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.response.userTags[0].saved").value(true))
+                .andExpect(jsonPath("$.response.savedCatalog.savedCatalogId").value(200));
+        verify(queryService).getMyUserTags(1L, SavedCatalogSubjectType.ARTIST, "spotify-artist");
     }
 
     @Test

@@ -9,8 +9,10 @@ import com.tagnote.core.domain.usertag.repository.UserTagRepository;
 import com.tagnote.core.exception.CustomException;
 import com.tagnote.core.exception.ExceptionCode;
 import com.tagnote.domain.catalog.album.AlbumEntity;
+import com.tagnote.domain.catalog.artist.ArtistEntity;
 import com.tagnote.domain.catalog.track.TrackEntity;
 import com.tagnote.infrastructure.persistence.catalog.AlbumJpaRepository;
+import com.tagnote.infrastructure.persistence.catalog.ArtistJpaRepository;
 import com.tagnote.infrastructure.persistence.catalog.TrackJpaRepository;
 import com.tagnote.infrastructure.persistence.usertag.SavedCatalogJpaRepository;
 import com.tagnote.infrastructure.persistence.usertag.UserTagItemCountRow;
@@ -35,6 +37,7 @@ public class UserTagQueryService {
     private final UserTagItemJpaRepository userTagItemRepository;
     private final TrackJpaRepository trackRepository;
     private final AlbumJpaRepository albumRepository;
+    private final ArtistJpaRepository artistRepository;
 
     /*
      * 내 태그 전체(비공개 포함)와 태그별 항목 수. 대상 카탈로그가 주어지면 태그별 저장 여부와 현재 메모를 함께 반환한다.
@@ -70,10 +73,11 @@ public class UserTagQueryService {
     }
 
     private Optional<Long> findCatalogId(SavedCatalogSubjectType subjectType, String spotifyId) {
-        if (subjectType == SavedCatalogSubjectType.TRACK) {
-            return trackRepository.findBySpotifyId(spotifyId).map(TrackEntity::getTrackId);
-        }
-        return albumRepository.findBySpotifyId(spotifyId).map(AlbumEntity::getAlbumId);
+        return switch (subjectType) {
+            case TRACK -> trackRepository.findBySpotifyId(spotifyId).map(TrackEntity::getTrackId);
+            case ALBUM -> albumRepository.findBySpotifyId(spotifyId).map(AlbumEntity::getAlbumId);
+            case ARTIST -> artistRepository.findBySpotifyId(spotifyId).map(ArtistEntity::getArtistId);
+        };
     }
 
     private MyUserTag toMyUserTag(UserTagItemCountRow row, Boolean saved) {

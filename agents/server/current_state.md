@@ -1,3 +1,5 @@
+> 2026-12-04 COLLECTION-004 구현 메모: 아래 baseline의 `board` 범위(§1 package, §2.1, §3.1 `BoardEntity`·`BoardUserTagEntity`·`UserEntity.boardList`, §4.1, §5.4·§5.5, §6.1, §7.1)는 과거 상태다. Board·BoardUserTag·Board 댓글(`comments`)·Board 좋아요(`board_like`)·첨부 파일(`files`, `/api/files`, 파일 삭제 배치)을 코드와 `init_schema.sql`에서 제거했다(ADR-041). 같은 기능은 UserTag 컬렉션(`saved_catalog`, `user_tag_item`), 태그 댓글(`user_tag_comment`), 태그 좋아요(`user_tag_like`)가 맡는다. 현재 API와 테이블은 `server_spec.md`를 기준으로 한다. 검증 결과는 아직 사용자에게 받지 않았다.
+
 > 2026-10-30 Spotify SDK 제거 구현 메모: 아래 초기 baseline의 `SpotifyWebClient` 설명은 과거 상태다. 현재 서버 루트는 `infrastructure.external.spotify.SpotifyHttpClient`가 직접 Spotify HTTP를 호출하고, JSON DTO는 Infrastructure에 한정한다. `TrackService` 상세 조회는 `TrackDetailProvider`를 거치며 외부 HTTP 중 DB transaction을 열지 않는다. Artist Album 목록은 `total_tracks`를 읽어 6곡 이하 `album`의 분류용 Track 호출을 생략한다. 검증 결과는 아직 사용자에게 받지 않았다.
 
 > Characterization Testing 용도

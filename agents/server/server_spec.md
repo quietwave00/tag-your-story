@@ -14,7 +14,7 @@ TagNote는 헤비 리스너를 위한 음악 정보/커뮤니티 서비스다.
 태그는 명확히 두 종류로 분리한다.
 
 - **System Tag**: 외부 음악 메타데이터 + 내부 taxonomy + Resolver를 통해 계산되는 구조화 태그
-- **User Tag**: 사용자가 게시글에 직접 작성하는 자유로운 커스텀 태그
+- **User Tag**: 사용자가 카탈로그를 담는 공개/비공개 커스텀 태그(컬렉션)
 
 주요 기능:
 
@@ -22,9 +22,8 @@ TagNote는 헤비 리스너를 위한 음악 정보/커뮤니티 서비스다.
 - Track / Album / Artist 내부 카탈로그 구축
 - MusicBrainz / Discogs / Last.fm 기반 외부 태그 수집
 - System Tag 계산 및 조회
-- 게시글 작성 / 조회 / 수정 / 삭제
-- User Tag 작성 및 게시글 연결
-- 좋아요
+- 카탈로그를 커스텀 태그(컬렉션)에 저장하고 카탈로그별 메모 작성
+- 컬렉션 댓글 / 좋아요
 - 알림
 - 태그 기반 탐색
 
@@ -98,8 +97,8 @@ Application Service
 ```text
 TrackSearchService
 TrackImportService
-BoardService
-LikeService
+UserTagItemCommandService
+UserTagLikeCommandService
 NotificationService
 TagResolutionService
 ```
@@ -151,11 +150,9 @@ ERA
 
 #### User Tag
 
-사용자가 게시글에 직접 추가하는 자유 태그.
+사용자가 만드는 공개/비공개 카탈로그 컬렉션(ADR-039). 카탈로그를 여러 태그에 저장하고, 메모는 사용자당 카탈로그마다 하나다. 댓글·좋아요 대상은 태그다(ADR-040).
 
-> 전환 중 (ADR-039, 2026-12-02): User Tag는 공개/비공개를 가진 사용자 소유 카탈로그 컬렉션으로 바뀌고, 글 작성은 카탈로그를 여러 태그에 저장하는 동작으로 대체되며, 메모는 사용자당 카탈로그마다 하나다. 댓글·좋아요 대상은 태그다. 실행 단계는 `progress.md`의 커스텀 태그 컬렉션 로드맵(COLLECTION-001~005)을 따른다. 각 마일스톤 구현 시 이 명세의 §7·§8·§9·§21을 해당 범위만큼 갱신한다.
->
-> COLLECTION-001 (2026-12-03 완료): `user_tag.visibility`, `saved_catalog`, `user_tag_item`과 저장·내 태그 목록·태그 수정·메모 수정·태그에서 제거 API를 추가했다(§8, §21 "UserTag 컬렉션"). 기존 Board 작성·조회는 그대로 공존하며 Board 작성으로 생기는 UserTag는 PUBLIC 기본값을 받는다. 공개 조회의 visibility 반영은 COLLECTION-002다.
+> COLLECTION-004 (ADR-041): 게시글(Board)·BoardUserTag·Board 댓글/좋아요와 첨부 파일 기능을 제거했다. 글 작성은 카탈로그 저장(§21 "UserTag 컬렉션"), 글 목록은 공개 컬렉션 조회(§21 "UserTag 공개 컬렉션 조회")가 대체한다.
 
 System Tag와 User Tag는 같은 테이블에 섞지 않는다.
 
@@ -214,21 +211,21 @@ INDEX(user_status)
 
 인증된 사용자는 `GET /api/user/me`로 자신의 현재 닉네임을 조회할 수 있다. ROLE_USER AccessToken 인증이 필요하며 성공 응답은 `ApiResult.response.nickname` 하나다. Google OAuth redirect는 닉네임을 직접 반환하지 않으므로 클라이언트는 token cookie를 저장한 뒤 이 API로 현재 닉네임을 읽는다. 서버는 인증 필터가 DB에서 확인한 ACTIVE 사용자 principal의 닉네임을 사용한다.
 
-### User ↔ Board
+### User ↔ UserTag
 
-User에 `boardList` 컬럼을 만들지 않는다.
+User에 `userTagList` 컬럼을 만들지 않는다.
 
 ```text
 User 1
  ↑
- │ board.user_id FK
+ │ user_tag.user_id FK
  │
-Board N
+UserTag N
 ```
 
 JPA에서도 양방향 컬렉션을 필수로 두지 않는다.
 
-사용자의 게시글 목록은 Repository query로 조회한다.
+사용자의 태그(컬렉션) 목록은 Repository query로 조회한다.
 
 ---
 
@@ -243,6 +240,7 @@ artist
 - name
 - spotify_id
 - musicbrainz_id
+- image_url
 - created_at
 - updated_at
 ```
@@ -255,6 +253,8 @@ UNIQUE(spotify_id)
 INDEX(musicbrainz_id)
 INDEX(name)
 ```
+
+`image_url`(nullable, 최대 1000자)은 Spotify 대표 아티스트 이미지(`images[0]`)다. 빈 값·`NO_IMAGE`·길이 초과는 null로 저장한다(Album 커버와 같은 규칙). Track/Album import의 credit으로 생긴 Artist는 null이다. Artist를 컬렉션에 저장할 때(COLLECTION-005) 없는 Artist는 Spotify Artist 조회로 이름·이미지와 함께 만들고, 이미 있는 Artist는 이미지가 비어 있을 때만 Spotify 조회로 채운다. Artist는 시스템 태그 수집(enrichment) 대상이 아니다.
 
 ### Album
 
@@ -369,76 +369,9 @@ INDEX(artist_id, track_id)
 
 ---
 
-## 7. Board
+## 7. Board (제거됨)
 
-> COLLECTION-002부터 Board API는 deprecated다. 동작은 유지하며 COLLECTION-004에서 제거한다. 대체 API는 §21 "UserTag 공개 컬렉션 조회"를 따른다.
-
-```text
-board
-
-- board_id
-- user_id
-- track_id
-- album_id
-- content
-- status
-- count
-- like_count
-- created_at
-- updated_at
-```
-
-### BoardStatus
-
-```text
-POST
-REMOVAL
-```
-
-정책:
-
-- `POST`: 일반 노출
-- `REMOVAL`: soft delete
-
-관계:
-
-```text
-board.user_id → user.user_id
-board.track_id → track.track_id
-board.album_id → album.album_id
-```
-
-Board는 Track 또는 Album 중 정확히 하나를 대상으로 작성한다. `track_id`, `album_id`는 각각 nullable이지만 둘 다 null이거나 둘 다 non-null인 row는 허용하지 않는다. ADR-013을 따른다.
-
-제약 / 인덱스:
-
-```text
-PK(board_id)
-FK(user_id → user.user_id)
-FK(track_id → track.track_id)
-FK(album_id → album.album_id)
-CHECK(exactly one of track_id, album_id is not null)
-
-INDEX(user_id, created_at)
-INDEX(track_id, created_at)
-INDEX(album_id, created_at)
-INDEX(status, created_at)
-INDEX(like_count)
-```
-
-### Count 정책
-
-`like_count`, `count`는 조회 성능용 denormalized counter다.
-
-```text
-board_like
-= 좋아요 관계 source of truth
-
-board.like_count
-= 조회용 counter
-```
-
-좋아요 생성/삭제 시 counter는 atomic update를 사용한다.
+COLLECTION-004(ADR-041)에서 제거했다. `board` 테이블과 Board API, Board 첨부 파일(`files`, `/api/files`)이 없다. 카탈로그에 대한 사용자 기록은 §8 SavedCatalog(메모)와 UserTagItem(태그 연결)이 맡는다.
 
 ---
 
@@ -451,6 +384,7 @@ user_tag
 - user_id
 - name
 - visibility      PUBLIC | PRIVATE, NOT NULL, 기본 PUBLIC (COLLECTION-001)
+- like_count      NOT NULL, 기본 0 (COLLECTION-003)
 - created_at
 - updated_at
 ```
@@ -462,7 +396,53 @@ PK(user_tag_id)
 FK(user_id → users.user_id)
 UNIQUE(user_id, name)
 INDEX(name, user_id)
+INDEX(like_count)
 ```
+
+`like_count`는 `user_tag_like` 행 수를 담는 denormalized counter이고, atomic UPDATE(`like_count + delta >= 0` 조건)로만 바꾼다. 공개 응답의 좋아요 수는 PRIVATE 태그에서 0이다(ADR-040).
+
+### UserTagComment / UserTagLike (COLLECTION-003, ADR-040)
+
+```text
+user_tag_comment
+
+- user_tag_comment_id
+- user_tag_id
+- user_id          작성자
+- parent_id        NULL이면 최상위 댓글, 아니면 같은 태그의 최상위 댓글 (1단계)
+- content          최대 255자
+- status           POST | REMOVAL
+- created_at
+- updated_at
+
+PK(user_tag_comment_id)
+FK(user_tag_id → user_tag.user_tag_id)
+FK(user_id → users.user_id)
+FK(parent_id → user_tag_comment.user_tag_comment_id)
+INDEX(user_tag_id, parent_id, created_at)
+INDEX(parent_id)
+```
+
+```text
+user_tag_like
+
+- user_tag_like_id
+- user_id
+- user_tag_id
+- created_at
+
+PK(user_tag_like_id)
+FK(user_id → users.user_id)
+FK(user_tag_id → user_tag.user_tag_id)
+UNIQUE(user_id, user_tag_id)
+INDEX(user_id, created_at)
+INDEX(user_tag_id)
+```
+
+- 댓글·좋아요는 PUBLIC 태그에서만 쓰고 읽는다. PRIVATE 태그는 소유자에게도 `USER_TAG_NOT_FOUND`이며, PUBLIC으로 돌아오면 그대로 복구된다. 예외로 댓글 작성자는 PRIVATE 태그에서도 자기 댓글을 수정·삭제할 수 있다.
+- 댓글 삭제는 `REMOVAL` 소프트 삭제다. 지운 최상위 댓글의 대댓글은 목록과 수에서 숨긴다.
+- 자기 태그 좋아요는 허용하고 알림은 보내지 않는다. 댓글 알림은 다른 사용자의 최상위 댓글에만 보낸다.
+- 운영 DDL은 `agents/server/migrations/COLLECTION-003.md`.
 
 ### SavedCatalog / UserTagItem (COLLECTION-001, ADR-039)
 
@@ -473,10 +453,11 @@ saved_catalog
 
 - saved_catalog_id
 - user_id          NOT NULL
-- subject_type     TRACK | ALBUM, NOT NULL
-- subject_id       NOT NULL, 대상 Catalog 내부 PK (track_id 또는 album_id와 같은 값)
+- subject_type     TRACK | ALBUM | ARTIST, NOT NULL
+- subject_id       NOT NULL, 대상 Catalog 내부 PK (track_id, album_id 또는 artist_id와 같은 값)
 - track_id         nullable
 - album_id         nullable
+- artist_id        nullable (COLLECTION-005)
 - memo             nullable, 최대 500자
 - created_at
 - updated_at
@@ -495,9 +476,11 @@ user_tag_item
 FK(saved_catalog.user_id → users.user_id)
 FK(saved_catalog.track_id → track.track_id)
 FK(saved_catalog.album_id → album.album_id)
-CHECK(saved_catalog: subject_type과 정확히 하나의 FK가 일치하고 subject_id = 그 FK)
+FK(saved_catalog.artist_id → artist.artist_id)
+CHECK(saved_catalog: 세 FK 중 정확히 하나만 값이 있고 subject_type과 일치하며 subject_id = 그 FK)
 UNIQUE(saved_catalog.user_id, subject_type, subject_id)
 INDEX(saved_catalog.subject_type, subject_id)
+INDEX(saved_catalog.artist_id)
 
 FK(user_tag_item.user_tag_id → user_tag.user_tag_id)
 FK(user_tag_item.saved_catalog_id → saved_catalog.saved_catalog_id)
@@ -520,65 +503,14 @@ INDEX(user_tag_item.user_tag_id, created_at)
 - `name`은 trim, lowercase, Unicode normalization 또는 공백 축약 없이 입력값 그대로 저장하고 exact match로 판정한다.
 - 대소문자, Unicode 표현 또는 공백이 다른 이름은 서로 다른 UserTag다.
 - 운영 DB의 `name`은 case-sensitive binary collation을 사용해 exact unique/query 의미를 보장한다.
-- Board에 연결되는 UserTag의 owner는 Board 작성자와 같아야 한다.
-- 여러 Track의 Board에 같은 UserTag를 연결하면 이름별 개인 컬렉션처럼 조회할 수 있다.
+- 태그에 담는 저장 카탈로그의 소유자는 태그 소유자와 같아야 한다(§8 SavedCatalog / UserTagItem).
 - System Tag의 `tag`, `tag_alias`, `subject_tag_resolved`와 Entity, Repository, Service, 테이블을 공유하지 않는다.
-
-### BoardUserTag
-
-```text
-board_user_tag
-
-- board_user_tag_id
-- board_id
-- user_tag_id
-- created_at
-```
-
-제약:
-
-```text
-PK(board_user_tag_id)
-FK(board_id → board.board_id)
-FK(user_tag_id → user_tag.user_tag_id)
-
-UNIQUE(board_id, user_tag_id)
-INDEX(user_tag_id, board_id)
-```
 
 ---
 
-## 9. BoardLike
+## 9. BoardLike (제거됨)
 
-```text
-board_like
-
-- like_id
-- user_id
-- board_id
-- created_at
-```
-
-제약:
-
-```text
-PK(like_id)
-FK(user_id → users.user_id)
-FK(board_id → board.board_id)
-
-UNIQUE(user_id, board_id)
-
-INDEX(board_id, created_at)
-INDEX(user_id, created_at)
-```
-
-핵심 규칙:
-
-```text
-한 사용자는 하나의 Board에 한 번만 좋아요 가능
-본인 게시글 좋아요는 허용하며 LIKE 알림은 발행하지 않는다.
-중복 등록은 LIKE_ALREADY_EXISTS / HTTP 409이다. 관계가 없는 취소는 성공하며 counter를 변경하지 않는다.
-```
+COLLECTION-004(ADR-041)에서 `board_like`와 Board 좋아요 API를 제거했다. 좋아요는 태그 단위 `user_tag_like`(§8 UserTagComment / UserTagLike)를 쓴다.
 
 ---
 
@@ -607,20 +539,22 @@ SYSTEM
 ### NotificationTargetType
 
 ```text
-BOARD_LIKE
+USER_TAG
 TAG
 SYSTEM
 ```
 
 ```text
 publisher_user_id = 좋아요를 누른 사용자
-subscriber_user_id = 게시글 작성자
+subscriber_user_id = 태그 소유자
 type = LIKE
-target_type = BOARD
-target_id = board_id
+target_type = USER_TAG
+target_id = user_tag_id
 ```
 
 System 알림은 `publisher_user_id`가 NULL일 수 있다.
+
+현재 구현은 `target_type` 없이 `type`(`COMMENT`·`LIKE`)과 `content_id`만 저장한다. COLLECTION-004(ADR-041)에서 Board 알림을 제거했으므로 `COMMENT`·`LIKE` 알림의 `contentId`는 항상 태그 ID(`String(user_tag_id)`)다(ADR-040). 태그를 삭제하면 그 태그의 `COMMENT`·`LIKE` 알림도 지운다.
 
 제약:
 
@@ -767,7 +701,7 @@ spotify_id로 내부 Track 조회
 unique 충돌 경로는 DB canonical state를 재조회하며, 기존 Album을 재사용하는 신규
 Track의 Album artist credit도 기존 DB 값을 사용한다.
 
-Track import 완료 후 Board 작성 가능.
+Track import 완료 후 커스텀 태그(컬렉션)에 저장 가능.
 
 ### 13.3 MusicBrainz Entity Matching
 
@@ -923,57 +857,52 @@ Response
 
 화면에서 `tag_assertion`을 직접 조회하지 않는다.
 
-### 13.9 Board 작성
+### 13.9 카탈로그 저장 (COLLECTION-001)
 
 ```text
 인증 User
 ↓
-Track 또는 Album 선택
+Track, Album 또는 Artist 선택
 ↓
-선택한 Catalog subject 확보
+선택한 Catalog subject 확보 (트랜잭션 밖. Artist는 enrichment 없이 최소 import, COLLECTION-005)
 ↓
-content 작성
+소유자 user_id + 입력 name exact match 기준 UserTag find-or-create
 ↓
-작성자 user_id + 입력 name exact match 기준 find-or-create
+saved_catalog find-or-create (+ memo)
 ↓
-Board 저장
-↓
-BoardUserTag 저장
+user_tag_item 저장
 ```
 
-### 13.10 Board 조회
+### 13.10 공개 컬렉션 조회 (COLLECTION-002)
 
 ```text
-Board
+Catalog subject
 ↓
-작성자
-User Tags
-대상 Track/Album의 visible subject_tag_resolved
-Like 상태
+이 subject를 담은 PUBLIC UserTag 카드
+소유자 닉네임 / 항목 수 / 좋아요 수 / 메모 / 미리보기
 ↓
 Response
 ```
 
-### 13.11 Like
+### 13.11 Like (COLLECTION-003)
 
 등록:
 
 ```text
-board_like insert
+user_tag.like_count + 1 (visibility = PUBLIC 조건부 atomic update)
 ↓
-board.like_count + 1
+user_tag_like insert
 ↓
-LIKE notification 생성
+LIKE notification 생성 (자기 태그 제외, 커밋 후)
 ```
 
 취소:
 
 ```text
-board_like delete
+user_tag.like_count - 1 (atomic update)
 ↓
-board.like_count - 1
+user_tag_like delete
 ```
-(Atomic update)
 
 ### 13.12 Notification Read
 
@@ -1082,18 +1011,18 @@ commit
 
 9. resolved tag 포함 Response
 
-### Board 생성
+### 카탈로그 저장
 
-Track/Album 선택과 외부 enrichment는 아래 transaction 전에 완료한다.
+Track/Album 선택과 외부 enrichment, Artist 최소 import(Spotify Artist 조회)는 아래 transaction 전에 완료한다. Artist 생성·이미지 채움은 그 전에 별도의 짧은 쓰기 트랜잭션에서 한다.
 
 하나의 트랜잭션:
 
 ```text
-Board insert
+소유자 기준 UserTag find-or-create
 +
-작성자 기준 UserTag find-or-create
+saved_catalog find-or-create
 +
-BoardUserTag insert
+user_tag_item insert
 ```
 
 ### Like
@@ -1101,9 +1030,9 @@ BoardUserTag insert
 하나의 트랜잭션:
 
 ```text
-board_like insert/delete
+user_tag.like_count atomic update
 +
-board.like_count atomic update
+user_tag_like insert/delete
 ```
 
 Notification은 초기에는 같은 use case에서 처리할 수 있으나 규모가 커지면 AFTER_COMMIT 이벤트로 분리한다.
@@ -1126,7 +1055,6 @@ UNIQUE(track.spotify_id)
 
 ```text
 UNIQUE(user_tag.user_id, user_tag.name)
-UNIQUE(board_user_tag.board_id, board_user_tag.user_tag_id)
 UNIQUE(saved_catalog.user_id, saved_catalog.subject_type, saved_catalog.subject_id)
 UNIQUE(user_tag_item.user_tag_id, user_tag_item.saved_catalog_id)
 ```
@@ -1135,11 +1063,20 @@ UNIQUE(user_tag_item.user_tag_id, user_tag_item.saved_catalog_id)
 
 전역 `UNIQUE(user_tag.name)`를 사용하지 않는다. 같은 name이라도 owner가 다르면 서로 다른 UserTag row가 정상 데이터다.
 
-### Like
+### UserTag 댓글·좋아요·삭제 (COLLECTION-003, ADR-040)
 
 ```text
-UNIQUE(user_id, board_id)
+UNIQUE(user_tag_like.user_id, user_tag_like.user_tag_id)
 ```
+
+- 태그 행 `PESSIMISTIC_WRITE`는 태그 삭제만 쓴다. 삭제는 사용자 행(`ActiveUserWriteGuard`) → 태그 행 → 하위 행 순서로 잠근다.
+- 좋아요·취소는 태그 행을 미리 잠그지 않는다.
+  - 수 UPDATE를 좋아요 행 쓰기보다 먼저 한다.
+  - 증가는 `visibility = PUBLIC` 조건부이고, 0행이면 `USER_TAG_NOT_FOUND`로 롤백한다.
+- 댓글 작성은 PUBLIC 여부만 잠금 없이 확인한다. 수정·삭제는 댓글 행만 잠근다.
+- `UserTagEntity`는 `@DynamicUpdate`라서 이름·visibility 변경이 `like_count`를 덮어쓰지 않는다.
+- 좋아요 중복은 멱등 성공이다. 동시 중복이 unique에 막히면 트랜잭션 전체(수 증가 포함)가 롤백되고, 트랜잭션 밖 facade가 현재 상태를 다시 읽어 성공 응답을 준다.
+- `like_count`는 atomic UPDATE로 바꾸고 0 아래로 내려가지 않는다. 취소는 좋아요 행이 있을 때만 감소하며, 태그가 그사이 PRIVATE이 되었어도 행 수와 맞추려고 감소한다.
 
 ### Tag Pipeline
 
@@ -1171,9 +1108,10 @@ query DTO
 다음과 같은 큰 컬렉션을 무조건 Entity에 양방향으로 들고 있지 않는다.
 
 ```text
-User.boardList
-Board.likes
-Board.boardUserTags
+User.userTags
+UserTag.items
+UserTag.likes
+UserTag.comments
 ```
 
 ---
@@ -1182,11 +1120,14 @@ Board.boardUserTags
 
 ```text
 User → WITHDRAWN
-Board → DELETED
-Like → physical delete 가능
 Notification → 일정 기간 보관 후 삭제 가능
 System Tag → DEPRECATED 우선
+UserTag → physical delete (COLLECTION-003)
+UserTagComment → REMOVAL (soft delete)
+UserTagLike → physical delete
 ```
+
+UserTag 삭제(ADR-040)는 한 트랜잭션에서 그 태그의 COMMENT·LIKE 알림, 좋아요, 대댓글, 최상위 댓글, 항목을 지운 뒤, 다른 태그에 남지 않은 저장 카탈로그(메모 포함)와 태그를 지운다. 저장 카탈로그 정리는 Oracle IN 목록 한도 때문에 500개 단위로 나눈다.
 
 ---
 
@@ -1247,10 +1188,9 @@ ErrorCode 예:
 ```text
 USER_NOT_FOUND
 TRACK_NOT_FOUND
-BOARD_NOT_FOUND
-BOARD_ACCESS_DENIED
-BOARD_DELETED
-DUPLICATE_LIKE
+USER_TAG_NOT_FOUND
+USER_TAG_ACCESS_DENIED
+COMMENT_NOT_FOUND
 TAG_NOT_FOUND
 INVALID_USER_TAG
 EXTERNAL_PROVIDER_TIMEOUT
@@ -1413,121 +1353,18 @@ GET /api/tracks/{trackId}
 
 공개 검색어 랭킹 `GET /api/tracks/ranking`은 Redis `search_keyword:` ZSET의 점수 역순 `0..9`를 읽고 기존 `ApiResult` envelope의 `response.keywordList`에 최대 10개 문자열을 반환한다. 조회 순서와 검색 시 score 증가 정책은 유지한다.
 
-### Board 생성
+### Board·Like·File API (제거됨)
 
-```http
-POST /api/boards
-```
-
-Request:
-
-```json
-{
-  "trackId": "spotify-track-id",
-  "content": "이 곡의 후반부가 정말 좋다.",
-  "userTagList": [
-    "새벽감성",
-    "비오는날"
-  ]
-}
-```
-
-Album Board는 `trackId` 대신 Spotify Album ID 의미의 `albumId`를 전달한다. `trackId`, `albumId`는 정확히 하나만 존재해야 한다.
-
-### Board 상세
-
-```http
-GET /api/boards?boardId={boardId}
-```
-
-Response 예:
-
-```json
-{
-  "content": "이 곡의 후반부가 정말 좋다.",
-  "nickname": "listener",
-  "likeCount": 15,
-  "createdAt": "...",
-  "subjectType": "TRACK",
-  "trackId": "spotify-track-id",
-  "albumId": null,
-  "userTagNameList": {
-    "nameList": ["새벽감성"]
-  },
-  "systemTags": [
-    {
-      "tagId": 1,
-      "name": "Ambient",
-      "score": 0.9
-    }
-  ]
-}
-```
-
-### Board 목록
-
-```http
-GET /api/boards
-```
-
-Query 후보:
+COLLECTION-004(ADR-041)에서 아래 API를 제거했다. 대체 API는 이 절의 UserTag 컬렉션·공개 컬렉션 조회·댓글·좋아요 API다.
 
 ```text
-cursor
-size
-sort
-trackId
-tagId
-userTagId
-userKey
+/api/boards/**                               → POST /api/user-tags/items, GET /api/catalog/{tracks|albums}/{spotifyId}/collections[/count], GET /api/user-tags/{userTagId}
+/api/board-user-tags/recent                  → 대체 없음
+/api/comments/**                             → /api/user-tags/{userTagId}/comments/**, /api/user-tag-comments/{commentId}
+/api/likes/**, /api/boards/{boardId}/likes   → /api/user-tags/{userTagId}/likes[/me]
+/api/users/me/liked-boards                   → GET /api/users/me/liked-collections
+/api/files/**                                → 대체 없음 (첨부 이미지 기능 제거, 메모는 텍스트만)
 ```
-
-현재 호환 API는 Track 목록 `GET /api/boards/{trackId}`와 Album 목록 `GET /api/boards/albums/{albumId}`를 제공하며 두 ID는 Spotify ID다. count도 각각 `GET /api/boards/count/{trackId}`, `GET /api/boards/count/albums/{albumId}`로 조회한다. 조회 인증은 필요하지 않다.
-
-대량 목록은 cursor pagination을 우선 검토한다.
-
-### Board 수정
-
-```http
-PATCH /api/boards/{boardId}
-```
-
-수정 가능:
-
-```text
-content
-userTags
-```
-
-Track 변경은 기본적으로 허용하지 않는다.
-
-### Board 삭제
-
-```http
-DELETE /api/boards/{boardId}
-```
-
-### Like
-
-```http
-POST   /api/boards/{boardId}/likes
-DELETE /api/boards/{boardId}/likes
-```
-
-기존 클라이언트 호환 경로 `POST/DELETE /api/likes`는 JSON body `{ "boardId": "..." }`를 받는다.
-`GET /api/likes/status/{boardId}`는 없는 게시글에도 `ApiResult.response.liked=false`를 반환한다.
-세 경로 모두 USER 인증이 필요하고 기존 `ApiResult` 성공 응답을 유지한다.
-중복 등록은 `LIKE_ALREADY_EXISTS`/HTTP 409 (`custom_error_code`/`exceptionCode`)를 반환한다.
-
-```http
-GET /api/users/me/liked-boards?page=0
-```
-
-USER 인증 사용자의 공개(`POST`) 게시글만 조회한다. page는 0-based, 크기는 8이다.
-`created_at DESC, like_id DESC` 순으로 반환하며 응답은 `ApiResult.response.items`와
-`totalCount`이다. 각 항목은 `boardId`, `author`, `content`만 포함한다.
-`author`는 작성자의 현재 표시 이름이며 탈퇴 사용자는 `탈퇴한 사용자`다.
-상세 조회는 기존 `GET /api/boards?boardId=...`를 사용한다.
 
 ### UserTag 검색
 
@@ -1546,15 +1383,16 @@ GET /api/user-tags/search?q={keyword}
 POST /api/user-tags/items
 ```
 
-- body: `{subjectType: TRACK|ALBUM, spotifyId, memo?, userTagIds?: [Long], newUserTags?: [{name, visibility?}]}`. `userTagIds`와 `newUserTags` 중 하나 이상 필수. memo 최대 500자.
+- body: `{subjectType: TRACK|ALBUM|ARTIST, spotifyId, memo?, userTagIds?: [Long], newUserTags?: [{name, visibility?}]}`. `userTagIds`와 `newUserTags` 중 하나 이상 필수. memo 최대 500자.
 - Track/Album selection(필요 시 import·enrichment)을 트랜잭션 밖에서 먼저 수행하고, 실패하면 DB 쓰기 없이 오류를 반환한다.
+- ARTIST(COLLECTION-005)는 enrichment 없는 최소 import다. Catalog에 없으면 트랜잭션 밖에서 Spotify Artist를 1회 조회해 이름·이미지로 `artist`를 만들고(조회 실패는 DB 쓰기 없이 `SPOTIFY_EXCEPTION`), 있으면 재사용한다. 기존 Artist의 이미지가 비어 있으면 Spotify를 1회 조회해 비어 있을 때만 채우며, 이 조회가 실패해도 이미지 없이 저장을 계속한다. 이미지가 있는 기존 Artist는 Spotify를 호출하지 않는다. 생성 경합(`uk_artist_spotify_id`)은 canonical row 재조회로 수렴한다(ADR-009).
 - `newUserTags`는 ADR-003 exact-name find-or-create. 기존 내 태그면 재사용하고 visibility를 바꾸지 않는다. 신규 기본값 PUBLIC.
 - 저장 카탈로그가 없으면 만들고 있으면 재사용한다. `memo`가 null/미전달이면 기존 메모 유지, 값이 있으면 교체, 빈 문자열이면 삭제.
 - 응답: `{savedCatalogId, memo, userTags: [{userTagId, name, visibility, result: CREATED|ALREADY_SAVED}]}`. 순서는 `userTagIds` 다음 `newUserTags`, 같은 태그는 한 번.
-- 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403, 타인 태그), `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND`, `SPOTIFY_EXCEPTION`, 사용자 상태 오류.
+- 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403, 타인 태그), `TRACK_NOT_FOUND`/`ALBUM_NOT_FOUND`/`ARTIST_NOT_FOUND`, `SPOTIFY_EXCEPTION`, 사용자 상태 오류.
 
 ```http
-GET /api/users/me/user-tags?subjectType={TRACK|ALBUM}&spotifyId={spotifyId}
+GET /api/users/me/user-tags?subjectType={TRACK|ALBUM|ARTIST}&spotifyId={spotifyId}
 ```
 
 - 내 태그 전체(비공개 포함)와 `itemCount`를 `user_tag_id DESC`(최근 생성 순)로 반환한다.
@@ -1582,65 +1420,75 @@ DELETE /api/user-tags/{userTagId}/items/{savedCatalogId}
 
 - 해당 태그에서만 제거한다. 마지막 태그였다면 저장 카탈로그와 메모도 삭제한다.
 - 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403), `USER_TAG_ITEM_NOT_FOUND`(404).
-- 태그 삭제 API는 댓글·좋아요 정책과 함께 COLLECTION-003에서 정한다.
+- 태그 삭제 API는 아래 "UserTag 댓글·좋아요·삭제 (COLLECTION-003)"를 본다.
 
 ### UserTag 공개 컬렉션 조회 (COLLECTION-002)
 
 ADR-039. 공개 조회는 PUBLIC 태그만 노출한다. 오류는 기존 `CustomException` 정책(HTTP 200, `success=false`)이고, 음수 `page`만 HTTP 400이다. 페이지는 0-based, 크기 8. 정렬은 그 태그에 저장된 시각(`user_tag_item.created_at`) desc, 동률은 `user_tag_item_id` desc.
 
 ```http
-GET /api/catalog/tracks/{spotifyTrackId}/collections?page=
-GET /api/catalog/albums/{spotifyAlbumId}/collections?page=
+GET /api/catalog/tracks/{spotifyTrackId}/collections?page=&order-type=
+GET /api/catalog/albums/{spotifyAlbumId}/collections?page=&order-type=
+GET /api/catalog/artists/{spotifyArtistId}/collections?page=&order-type=   (COLLECTION-005)
 ```
 
 - 인증 불필요. 이 카탈로그를 담은 PUBLIC 태그 카드 `{collections: [...], totalCount}`.
-- 카드: `userTagId`, `name`, `ownerNickname`(탈퇴 계정은 "탈퇴한 사용자", ADR-016), `itemCount`, `memo`(그 소유자의 이 카탈로그 메모), `savedAt`, `previewItems[0..4]{subjectType, spotifyId, title, imageUrl}`(태그의 최신 저장순).
+- `order-type`(COLLECTION-003): `SAVED_AT`(기본, 위 정렬) 또는 `LIKE`(`user_tag.like_count` desc, 동률은 저장 시각 desc·`user_tag_item_id` desc). 그 외 값은 HTTP 400.
+- 카드: `userTagId`, `name`, `ownerNickname`(탈퇴 계정은 "탈퇴한 사용자", ADR-016), `itemCount`, `likeCount`(COLLECTION-003), `memo`(그 소유자의 이 카탈로그 메모), `savedAt`, `previewItems[0..4]{subjectType, spotifyId, title, imageUrl}`(태그의 최신 저장순).
 - 카드 렌더링(클라이언트): 미리보기 4개 미만이면 빈 칸을 회색으로, 1개면 분할 없이 크게 표시한다.
+- Artist 항목(COLLECTION-005): `subjectType=ARTIST`, `title`은 아티스트명, `imageUrl`은 `artist.image_url`(없으면 null). 상세 항목의 `artistNames`는 빈 배열이다.
 - Catalog에 없는 카탈로그는 import하지 않고 빈 목록과 0을 준다.
 - SELECT 최대 5회(카탈로그 id 1, 카드 페이지 1, count 1, 태그별 항목 수 1, 미리보기 1). 미리보기는 `ROW_NUMBER() over (partition by user_tag_id ...)` native SQL 1회.
 
 ```http
 GET /api/catalog/tracks/{spotifyTrackId}/collections/count
 GET /api/catalog/albums/{spotifyAlbumId}/collections/count
+GET /api/catalog/artists/{spotifyArtistId}/collections/count   (COLLECTION-005)
 ```
 
-- 인증 불필요. `{count}`. Board count를 대체한다. SELECT 2회 이하.
+- 인증 불필요. `{count}`. SELECT 2회 이하.
 
 ```http
 GET /api/user-tags/{userTagId}?page=
 ```
 
 - 인증 선택(토큰 없음 = 비로그인). 만료·위변조 토큰은 비로그인으로 처리되지 않고 기존 인증 필터 오류가 난다.
-- `{tag: {userTagId, name, visibility, ownerNickname, itemCount, mine}, items: [{savedCatalogId, subjectType, spotifyId, title, artistNames[], imageUrl, memo, savedAt}], totalCount}`.
+- `{tag: {userTagId, name, visibility, ownerNickname, itemCount, likeCount, mine}, items: [{savedCatalogId, subjectType, spotifyId, title, artistNames[], imageUrl, memo, savedAt}], totalCount}`.
 - PRIVATE 태그는 소유자만 조회한다. 다른 사용자·비로그인과 없는 태그는 모두 `USER_TAG_NOT_FOUND`(404)로 존재를 숨긴다.
 - 탈퇴 사용자의 PUBLIC 컬렉션은 계속 공개한다.
 - SELECT 최대 6회(태그+소유자 1, 항목 페이지 1, count 1, 아티스트 타입별 1). `itemCount`와 `totalCount`는 같은 count를 쓴다.
-- 같은 경로의 `PATCH`(태그 수정)는 인증 쓰기로 별도 Controller에 있다.
+- `likeCount`(COLLECTION-003): PRIVATE 태그는 0이다. 조회자의 좋아요 여부는 상세에 넣지 않고 `GET /api/user-tags/{userTagId}/likes/me`로 따로 조회한다.
+- 같은 경로의 `PATCH`(태그 수정)·`DELETE`(태그 삭제)는 인증 쓰기로 별도 Controller에 있다.
 
-### UserTag 기준 공개 Board 조회
+### UserTag 댓글·좋아요·삭제 (COLLECTION-003)
+
+ADR-040. 오류는 기존 `CustomException` 정책(HTTP 200, `success=false`)이고, validation 실패와 음수 `page`만 HTTP 400이다. 없는 태그와 PRIVATE 태그는 소유자에게도 `USER_TAG_NOT_FOUND`(404)다.
 
 ```http
-GET /api/boards/user-tags?userTagName={name}
+GET    /api/user-tags/{userTagId}/comments?page=                         인증 선택, 최상위 20개 desc + replyCount
+GET    /api/user-tags/{userTagId}/comments/{commentId}/replies?page=     인증 선택, 대댓글 5개 asc
+GET    /api/user-tags/{userTagId}/comments/count                         공개
+POST   /api/user-tags/{userTagId}/comments                               USER, {content, parentId?}
+PATCH  /api/user-tag-comments/{commentId}                                USER·작성자, {content}
+DELETE /api/user-tag-comments/{commentId}                                USER·작성자, soft delete
+POST   /api/user-tags/{userTagId}/likes                                  USER, 멱등 → {liked, likeCount}
+DELETE /api/user-tags/{userTagId}/likes                                  USER, 멱등 → {liked, likeCount}
+GET    /api/user-tags/{userTagId}/likes/me                               USER → {liked, likeCount}
+GET    /api/users/me/liked-collections?page=                             USER, 8개, 좋아요 시각 desc
+DELETE /api/user-tags/{userTagId}                                        USER·소유자, 하드 삭제
 ```
 
-- 인증은 필요하지 않다.
-- `userTagName`을 변형하지 않고 정확히 같은 `name`을 가진 모든 사용자의 UserTag를 대상으로 조회한다.
-- 단일 `user_tag_id`를 임의로 선택하지 않는다.
-- `POST` 상태 Board만 중복 없이 반환한다.
-- PUBLIC UserTag로 연결된 Board만 대상이다. PRIVATE 태그로만 연결된 Board는 반환하지 않는다(COLLECTION-002, ADR-039). 결과가 없으면 기존대로 `USER_TAG_NOT_FOUND`다.
-- deprecated(COLLECTION-002). COLLECTION-004에서 제거한다.
-- 응답 Board의 `subjectType`과 `trackId` 또는 `albumId`를 통해 해당 이름으로 분류된 대상을 확인할 수 있다.
+- 댓글 응답: `{commentId, parentId, nickname, content, createdAt, updatedAt, mine}`.
+- 댓글 응답 `mine`: 로그인 조회자가 그 댓글 작성자이면 true, 비로그인과 다른 사용자는 false다. 수정·삭제 버튼 표시에 쓴다.
+- 댓글 수정·삭제는 태그 visibility와 무관하게 작성자에게 허용한다.
+- 댓글 오류: `COMMENT_NOT_FOUND`(404, 없거나 다른 태그이거나 지운 댓글), `INVALID_COMMENT_PARENT`(400, 대댓글에 답글), `COMMENT_ACCESS_DENIED`(403, 작성자 아님).
+- liked-collections 카드: `{userTagId, name, ownerNickname, itemCount, likeCount, likedAt, previewItems}`. PUBLIC 태그만 보이며, SELECT는 최대 4회다.
+- 태그 삭제 오류: `USER_TAG_NOT_FOUND`(404), `USER_TAG_ACCESS_DENIED`(403). 다른 사용자가 좋아요·댓글을 단 태그도 소유자가 삭제할 수 있다.
 
 ### 사용자 프로필
 
 ```http
 GET /api/users/{userKey}
-```
-
-### 사용자 게시글
-
-```http
-GET /api/users/{userKey}/boards
 ```
 
 ### 알림 목록
@@ -1703,7 +1551,7 @@ GET   /api/admin/external-tags/unmatched
 추후:
 
 ```text
-Board hide
+UserTag(컬렉션) hide
 User suspend
 System notification
 ```
@@ -1714,7 +1562,7 @@ System notification
 
 ### Anonymous
 
-미인증 요청은 Catalog 검색, Track 상세, Board 목록/상세 조회가 가능하다. Board 작성, Like, Tag 구독, Notification은 USER 인증이 필요하다.
+미인증 요청은 Catalog 검색, Track 상세, 공개 컬렉션 목록/상세와 컬렉션 댓글 조회가 가능하다. 카탈로그 저장, 댓글·좋아요 쓰기, Tag 구독, Notification은 USER 인증이 필요하다.
 
 ### USER
 
@@ -1792,7 +1640,7 @@ Redis는 필수 의존성이 아니다.
 ```text
 인기 Track 상세
 Resolved Tag list
-인기 Board 목록
+인기 컬렉션 목록
 ```
 
 Cache는 source of truth가 아니다.
@@ -1807,7 +1655,7 @@ com.tagnote
 ├─ presentation
 │  ├─ user
 │  ├─ track
-│  ├─ board
+│  ├─ usertag
 │  ├─ tag
 │  ├─ like
 │  └─ notification
@@ -1815,7 +1663,7 @@ com.tagnote
 ├─ application
 │  ├─ user
 │  ├─ catalog
-│  ├─ board
+│  ├─ usertag
 │  ├─ taxonomy
 │  ├─ enrichment
 │  ├─ resolution
@@ -1828,7 +1676,6 @@ com.tagnote
 │  │  ├─ artist
 │  │  ├─ album
 │  │  └─ track
-│  ├─ board
 │  ├─ usertag
 │  ├─ taxonomy
 │  ├─ enrichment
@@ -1867,17 +1714,16 @@ Track
 
 System Tag pipeline
 
-Board
-UserTag
-BoardUserTag
+UserTag (컬렉션)
+SavedCatalog (메모)
+UserTagItem
 
-Like
+UserTag Comment / Like
 
 기본 Notification
 
 Spotify search
 Track detail
-Board CRUD
 ```
 
 선택:
@@ -1891,7 +1737,6 @@ Redis cache
 2차 확장:
 
 ```text
-Comment
 User Follow
 Report / Block
 Label
@@ -1907,21 +1752,22 @@ User activity feed
 ```text
 User
   │
-  ├────< Board >──── Track
-  │                    │
-  │                    ├─ Album
-  │                    └─ Artist
+  ├────< SavedCatalog >──── Track 또는 Album
   │
-  ├────< BoardLike >── Board
+  ├────< UserTag
+  │
+  ├────< UserTagLike >──── UserTag
+  │
+  ├────< UserTagComment >── UserTag
   │
   ├────< Notification
   │
   └────< TagSubscription >──── SystemTag
 
 
-Board
+UserTag
   │
-  └────< BoardUserTag >──── UserTag
+  └────< UserTagItem >──── SavedCatalog
 
 
 Track / Album
@@ -1950,11 +1796,11 @@ Track / Album
 6. 외부 raw tag는 Observation에 보존한다.
 7. System Tag와 User Tag를 분리한다.
 8. Assertion은 근거이고 Resolved는 사용자 노출용 read model이다.
-9. Board는 Track 또는 Album 중 정확히 하나를 참조한다.
-10. Board의 System Tag는 대상 Track/Album의 visible resolved tag를 통해 조회한다.
-11. BoardUserTag는 Board와 작성자 소유 UserTag의 N:M 관계이며, UserTag identity는 입력값을 보존하는 `(user_id, name)` 단위다.
-12. User가 Board 목록 FK를 소유하지 않는다.
-13. Like 관계가 source of truth이고 `board.like_count`는 조회용 counter다.
+9. SavedCatalog는 Track 또는 Album 중 정확히 하나를 참조하며, 사용자당 카탈로그 1건과 메모 1개를 가진다.
+10. 카탈로그의 System Tag는 대상 Track/Album의 visible resolved tag를 통해 조회한다.
+11. UserTagItem은 UserTag와 같은 소유자의 SavedCatalog의 N:M 관계이며, UserTag identity는 입력값을 보존하는 `(user_id, name)` 단위다.
+12. User가 UserTag 목록 FK를 소유하지 않는다.
+13. Like 관계가 source of truth이고 `user_tag.like_count`는 조회용 counter다.
 14. Notification은 `target_type + target_id`로 대상의 의미를 명시한다.
 15. 외부 Provider 실패는 가능한 범위에서 partial success로 처리한다.
 16. DB unique / FK / index를 데이터 정합성의 최종 방어선으로 사용한다.

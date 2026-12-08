@@ -31,10 +31,9 @@ public enum ExceptionCode {
     ACCOUNT_WITHDRAWN(HttpStatus.UNAUTHORIZED, "탈퇴한 계정입니다."),
     NICKNAME_INVALID(HttpStatus.BAD_REQUEST, "닉네임은 공백 없이 1~20자여야 합니다."),
     NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
-    BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 게시물입니다."),
-    LIKE_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 좋아요한 게시물입니다."),
     TRACK_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 트랙입니다."),
     ALBUM_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 앨범입니다."),
+    ARTIST_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 아티스트입니다."),
     USER_TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 유저 태그입니다."),
     USER_TAG_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "태그에 저장되지 않은 항목입니다."),
     SAVED_CATALOG_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 저장 항목입니다."),
@@ -49,18 +48,17 @@ public enum ExceptionCode {
 
     CONVERSION_EXCEPTION(HttpStatus.UNPROCESSABLE_ENTITY, "데이터 변환 중 예외가 발생했습니다."),
 
-    FILE_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "파일 스토리지가 설정되지 않았습니다."),
     SPOTIFY_EXCEPTION(HttpStatus.SERVICE_UNAVAILABLE, "스포티파이 라이브러리 사용 중 예외가 발생했습니다."),
 
     LOCKED_RESOURCE(HttpStatus.LOCKED, "사용할 수 없는 자원입니다."),
 
     NO_READ_PERMISSION(HttpStatus.FORBIDDEN, "조회 권한이 없습니다."),
     NO_PERMISSION(HttpStatus.FORBIDDEN, "권한이 없습니다."),
-    BOARD_ACCESS_DENIED(HttpStatus.FORBIDDEN, "게시물 작성자만 변경할 수 있습니다."),
     USER_TAG_ACCESS_DENIED(HttpStatus.FORBIDDEN, "태그 소유자만 사용할 수 있습니다."),
     SAVED_CATALOG_ACCESS_DENIED(HttpStatus.FORBIDDEN, "저장한 사용자만 변경할 수 있습니다."),
-    INVALID_SAVED_CATALOG_SUBJECT(HttpStatus.BAD_REQUEST, "subjectType과 spotifyId는 함께 입력해야 합니다."),
-    INVALID_BOARD_SUBJECT(HttpStatus.BAD_REQUEST, "trackId와 albumId 중 하나만 입력해야 합니다.")
+    COMMENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, "댓글 작성자만 변경할 수 있습니다."),
+    INVALID_COMMENT_PARENT(HttpStatus.BAD_REQUEST, "최상위 댓글에만 답글을 달 수 있습니다."),
+    INVALID_SAVED_CATALOG_SUBJECT(HttpStatus.BAD_REQUEST, "subjectType과 spotifyId는 함께 입력해야 합니다.")
     ;
 
     private final HttpStatus httpStatus;
