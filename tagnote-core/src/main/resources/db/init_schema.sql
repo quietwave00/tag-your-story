@@ -108,6 +108,7 @@ create table tag
     updated_at         datetime(6)  not null,
     name               varchar(255) not null,
     normalized_name    varchar(255) not null,
+    match_key          varchar(255) not null,
     type               varchar(255) not null,
     status             varchar(255) not null,
     mbid               varchar(36),
@@ -116,7 +117,8 @@ create table tag
     constraint uk_tag_mbid unique (mbid),
     constraint uk_tag_normalized_name unique (normalized_name),
     index idx_tag_type_status (type, status),
-    index idx_tag_name (name)
+    index idx_tag_name (name),
+    index idx_tag_match_key_status (match_key, status)
 ) ENGINE = InnoDB;
 
 create table tag_alias

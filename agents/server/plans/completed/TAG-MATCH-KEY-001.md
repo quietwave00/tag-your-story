@@ -106,3 +106,16 @@
 2. `./gradlew check`
 3. `./scripts/verify.sh`
 4. 수동 확인: 로컬 기동 → Last.fm `Bossanova`가 붙는 앨범 상세 → `#bossa nova` 클릭 시 장르 지도 노드로 연결
+
+## 구현 기록 (2026-12-08)
+
+- Plan에 없던 경계 처리 두 가지
+  - `matchKey()`는 구분자만으로 된 이름(`-` 등)에 빈 문자열 대신 정규화 이름을 돌려준다. Oracle에서 빈 문자열이 NULL이 되어 NOT NULL 제약에 걸리는 것을 막는다. 시드 2,222개에는 해당 이름이 없고 `LocalGenreTagSeedTest`가 일치를 확인한다.
+  - `db/tag_match_key_oracle.sql`은 컬럼 추가 → 기존 행 키 채움(`UPDATE`) → NOT NULL → index 순서다. 행이 있는 테이블에 NOT NULL 컬럼을 바로 추가할 수 없어서다. 데이터 이관 범위를 넓힌 것은 아니다.
+- 시드 MERGE/프로시저의 갱신 조건(`WHEN MATCHED AND ...`)은 바꾸지 않았다. 키는 `normalized_name`에서 정해지므로 기존 조건으로 충분하다.
+- `current_state.md`에는 해당 부분이 없어 갱신하지 않았다.
+- 검증: `git diff --check`만 실행. Gradle·verify.sh는 사용자 실행 대기.
+
+## 완료 기록
+
+- 2026-12-19 사용자가 테스트 통과를 확인하고 완료 처리를 요청해 `plans/completed/`로 이동했다. `./gradlew test`, `./gradlew check`, `./scripts/verify.sh`는 Codex가 직접 실행하지 않았으며 명령별 결과는 전달받지 않았다. Last.fm `Bossanova`에서 장르 지도로 연결되는 수동 확인 및 Oracle DDL 실제 적용은 미확인이다.

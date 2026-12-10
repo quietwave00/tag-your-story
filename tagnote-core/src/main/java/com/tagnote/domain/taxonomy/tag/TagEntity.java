@@ -1,6 +1,7 @@
 package com.tagnote.domain.taxonomy.tag;
 
 import com.tagnote.core.domain.BaseTime;
+import com.tagnote.domain.taxonomy.matching.NormalizedTagName;
 import com.tagnote.domain.taxonomy.matching.TagNameNormalizer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -28,7 +29,8 @@ import java.util.Objects;
         },
         indexes = {
                 @Index(name = "idx_tag_type_status", columnList = "type, status"),
-                @Index(name = "idx_tag_name", columnList = "name")
+                @Index(name = "idx_tag_name", columnList = "name"),
+                @Index(name = "idx_tag_match_key_status", columnList = "match_key, status")
         }
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -43,6 +45,9 @@ public class TagEntity extends BaseTime {
 
     @Column(name = "normalized_name", nullable = false)
     private String normalizedName;
+
+    @Column(name = "match_key", nullable = false)
+    private String matchKey;
 
     @Column(length = 36)
     private String mbid;
@@ -59,7 +64,9 @@ public class TagEntity extends BaseTime {
 
     private TagEntity(String name, TagType type, TagStatus status, String description) {
         this.name = requireText(name, "Tag name");
-        this.normalizedName = new TagNameNormalizer().normalize(name).value();
+        NormalizedTagName normalized = new TagNameNormalizer().normalize(name);
+        this.normalizedName = normalized.value();
+        this.matchKey = normalized.matchKey();
         this.type = Objects.requireNonNull(type, "Tag type must not be null");
         this.status = Objects.requireNonNull(status, "Tag status must not be null");
         this.description = description;

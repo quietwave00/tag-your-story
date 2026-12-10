@@ -9,4 +9,6 @@ import java.util.Collection;
 public interface TagJpaRepository extends JpaRepository<TagEntity, Long> {
 
     List<TagEntity> findByNormalizedNameIn(Collection<String> normalizedNames);
+
+    List<TagEntity> findByMatchKeyIn(Collection<String> matchKeys);
 }

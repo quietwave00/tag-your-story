@@ -6,6 +6,7 @@ import com.tagnote.application.enrichment.model.ExternalTagInput;
 import com.tagnote.domain.enrichment.assertion.EvidenceType;
 import com.tagnote.domain.enrichment.observation.ExternalTagSource;
 import com.tagnote.domain.taxonomy.alias.TagAliasEntity;
+import com.tagnote.domain.taxonomy.matching.NormalizedTagName;
 import com.tagnote.domain.taxonomy.matching.TagMatchResult;
 import com.tagnote.domain.taxonomy.matching.TagMatchingService;
 import com.tagnote.domain.taxonomy.matching.TagNameNormalizer;
@@ -46,7 +47,8 @@ public class TagBootstrapService {
         names.keySet().removeIf(name -> name.length() > 255);
         if (names.isEmpty()) {
             EnrichmentDiagnostics.event("tag_bootstrap_completed", Map.of(
-                    "inputNames", 0, "existingMatched", 0, "created", 0, "unmatched", 0));
+                    "inputNames", 0, "existingMatched", 0, "matchKeyMatched", 0, "created", 0,
+                    "unmatched", 0));
             return Map.of();
         }
         Set<String> keys = names.keySet();
@@ -55,11 +57,11 @@ public class TagBootstrapService {
         Map<String, TagEntity> canonical = tags.findByNormalizedNameIn(keys).stream()
                 .collect(Collectors.toMap(TagEntity::getNormalizedName, tag -> tag));
         Map<String, TagMatchResult> result = new HashMap<>();
+        List<String> unresolved = new ArrayList<>();
         List<NameCandidate> missing = new ArrayList<>();
         int createdCount = 0;
         Set<String> createdNames = new java.util.HashSet<>();
-        for (var entry : names.entrySet()) {
-            String name = entry.getKey();
+        for (String name : keys) {
             TagMatchResult alias = matching.match(normalizer.normalize(name),
                     aliasesByName.getOrDefault(name, List.of()));
             if (alias.getStatus() != TagMatchResult.Status.UNMATCHED) {
@@ -69,7 +71,19 @@ public class TagBootstrapService {
                 result.put(name, tag.getStatus() == TagStatus.ACTIVE
                         ? TagMatchResult.matched(tag) : TagMatchResult.unmatched());
             } else {
-                newCandidate(name, entry.getValue()).ifPresent(missing::add);
+                unresolved.add(name);
+            }
+        }
+        Map<String, List<TagEntity>> activeByMatchKey = findActiveByMatchKey(unresolved);
+        int matchKeyMatched = 0;
+        for (String name : unresolved) {
+            List<TagEntity> keyed = activeByMatchKey.getOrDefault(matchKey(name), List.of());
+            if (keyed.size() == 1) {
+                result.put(name, TagMatchResult.matched(keyed.get(0)));
+                matchKeyMatched++;
+            } else {
+                // No tag, or several distinct genres share the key (hyper techno / hypertechno).
+                newCandidate(name, names.get(name)).ifPresent(missing::add);
             }
         }
         if (!missing.isEmpty()) {
@@ -104,12 +118,28 @@ public class TagBootstrapService {
         if (EnrichmentDiagnostics.enabled()) EnrichmentDiagnostics.event("tag_bootstrap_completed", Map.of(
                 "inputNames", names.size(), "existingMatched", result.values().stream()
                         .filter(TagMatchResult::isMatched).count() - createdCount,
+                "matchKeyMatched", matchKeyMatched,
                 "created", createdCount,
                 "lastfmOnlyCreated", missing.stream().filter(candidate ->
                         candidate.source() == ExternalTagSource.LASTFM
                                 && createdNames.contains(candidate.normalizedName())).count(),
                 "unmatched", names.size() - result.values().stream().filter(TagMatchResult::isMatched).count()));
         return Map.copyOf(result);
+    }
+
+    /** One query for every name that neither an approved alias nor an exact normalized name resolved. */
+    private Map<String, List<TagEntity>> findActiveByMatchKey(List<String> unresolved) {
+        if (unresolved.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> matchKeys = unresolved.stream().map(this::matchKey).collect(Collectors.toSet());
+        return tags.findByMatchKeyIn(matchKeys).stream()
+                .filter(tag -> tag.getStatus() == TagStatus.ACTIVE)
+                .collect(Collectors.groupingBy(TagEntity::getMatchKey));
+    }
+
+    private String matchKey(String normalizedName) {
+        return new NormalizedTagName(normalizedName).matchKey();
     }
 
     private int priority(ExternalTagInput input) {

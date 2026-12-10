@@ -19,12 +19,15 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -114,6 +117,74 @@ class TagBootstrapServiceTest {
         assertThat(matches.get("house").getMatchedTag()).contains(standard);
         assertThat(standard.getType()).isEqualTo(TagType.GENRE);
         verify(writer, never()).create(anyList());
+    }
+
+    @Test
+    void 표기만_다른_Lastfm_태그는_matchKey로_기존_장르에_매칭하고_새_Tag를_만들지_않는다() {
+        TagEntity bossaNova = TagEntity.create("bossa nova", TagType.GENRE, TagStatus.ACTIVE, null);
+        when(aliases.findApprovedByNormalizedAliases(anyCollection())).thenReturn(List.of());
+        when(tags.findByNormalizedNameIn(anyCollection())).thenReturn(List.of());
+        when(tags.findByMatchKeyIn(anyCollection())).thenReturn(List.of(bossaNova));
+
+        Map<String, TagMatchResult> result = service.prepare(new CollectedExternalTags(List.of(),
+                List.of(lastfm("Bossanova"))));
+
+        assertThat(result.get("bossanova").getStatus()).isEqualTo(TagMatchResult.Status.MATCHED);
+        assertThat(result.get("bossanova").getMatchedTag()).contains(bossaNova);
+        verify(writer, never()).create(anyList());
+    }
+
+    @Test
+    void 정규화_이름_일치가_matchKey_일치보다_우선한다() {
+        TagEntity hypertechno = TagEntity.create("hypertechno", TagType.GENRE, TagStatus.ACTIVE, null);
+        when(aliases.findApprovedByNormalizedAliases(anyCollection())).thenReturn(List.of());
+        when(tags.findByNormalizedNameIn(anyCollection())).thenReturn(List.of(hypertechno));
+
+        Map<String, TagMatchResult> result = service.prepare(new CollectedExternalTags(List.of(),
+                List.of(lastfm("Hypertechno"))));
+
+        assertThat(result.get("hypertechno").getMatchedTag()).contains(hypertechno);
+        verify(tags, never()).findByMatchKeyIn(anyCollection());
+        verify(writer, never()).create(anyList());
+    }
+
+    @Test
+    void matchKey가_ACTIVE_태그_둘을_가리키면_매칭하지_않고_신규_생성_후보가_된다() {
+        TagEntity hyperTechno = TagEntity.create("hyper techno", TagType.GENRE, TagStatus.ACTIVE, null);
+        TagEntity hypertechno = TagEntity.create("hypertechno", TagType.GENRE, TagStatus.ACTIVE, null);
+        TagEntity created = TagEntity.create("Hyper-Techno", TagType.UNCLASSIFIED, TagStatus.ACTIVE, null);
+        when(aliases.findApprovedByNormalizedAliases(anyCollection())).thenReturn(List.of());
+        when(tags.findByNormalizedNameIn(anyCollection())).thenReturn(List.of());
+        when(tags.findByMatchKeyIn(anyCollection())).thenReturn(List.of(hyperTechno, hypertechno));
+        when(writer.create(anyList())).thenReturn(List.of(created));
+
+        Map<String, TagMatchResult> result = service.prepare(new CollectedExternalTags(List.of(),
+                List.of(lastfm("Hyper-Techno"))));
+
+        assertThat(result.get("hyper-techno").getMatchedTag()).contains(created);
+        verify(writer).create(argThat(candidates -> candidates.size() == 1
+                && candidates.get(0).normalizedName().equals("hyper-techno")));
+    }
+
+    @Test
+    void 미해결_이름의_matchKey는_한_번에_조회하고_ACTIVE_태그만_사용한다() {
+        TagEntity bossaNova = TagEntity.create("bossa nova", TagType.GENRE, TagStatus.ACTIVE, null);
+        TagEntity deprecatedPostRock = TagEntity.create("post rock", TagType.GENRE, TagStatus.DEPRECATED, null);
+        TagEntity shoegaze = TagEntity.create("shoegaze", TagType.GENRE, TagStatus.ACTIVE, null);
+        when(aliases.findApprovedByNormalizedAliases(anyCollection())).thenReturn(List.of());
+        when(tags.findByNormalizedNameIn(anyCollection())).thenReturn(List.of(shoegaze));
+        when(tags.findByMatchKeyIn(anyCollection())).thenReturn(List.of(bossaNova, deprecatedPostRock));
+
+        Map<String, TagMatchResult> result = service.prepare(new CollectedExternalTags(List.of(),
+                List.of(lastfm("Bossanova"), lastfm("Bossa-Nova"), lastfm("Post-Rock"), lastfm("Shoegaze"))));
+
+        assertThat(result.get("bossanova").getMatchedTag()).contains(bossaNova);
+        assertThat(result.get("bossa-nova").getMatchedTag()).contains(bossaNova);
+        assertThat(result.get("shoegaze").getMatchedTag()).contains(shoegaze);
+        verify(tags, times(1)).findByMatchKeyIn(argThat(keys ->
+                Set.copyOf(keys).equals(Set.of("bossanova", "postrock"))));
+        verify(writer).create(argThat(candidates -> candidates.size() == 1
+                && candidates.get(0).normalizedName().equals("post-rock")));
     }
 
     private ExternalTagInput discogs(String name, EvidenceType evidence) {

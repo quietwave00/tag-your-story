@@ -32,7 +32,9 @@ Tag·Board 기획을 핀터레스트형으로 변경한다. 커스텀 태그(Use
 
 ## 태그 매칭 키 (2026-12-08)
 
-- [TAG-MATCH-KEY-001](plans/active/TAG-MATCH-KEY-001.md) Human Review 승인 및 active 저장. enrichment 태그와 장르 지도 이름의 표기 차이(`Bossanova`↔`bossa nova`)를 `tag.match_key`(공백·하이픈 제거 키)로 매칭한다. 사용자 결정: 변형 alias 행·새 `AliasSource` 대신 키 컬럼 방식, `hyper techno`/`hypertechno`는 합치지 않고 키 충돌 시 매칭하지 않음. production code 변경 없음.
+- [TAG-MATCH-KEY-001](plans/completed/TAG-MATCH-KEY-001.md) Human Review 승인 및 active 저장. enrichment 태그와 장르 지도 이름의 표기 차이(`Bossanova`↔`bossa nova`)를 `tag.match_key`(공백·하이픈 제거 키)로 매칭한다. 사용자 결정: 변형 alias 행·새 `AliasSource` 대신 키 컬럼 방식, `hyper techno`/`hypertechno`는 합치지 않고 키 충돌 시 매칭하지 않음. production code 변경 없음.
+- 2026-12-08: TAG-MATCH-KEY-001 구현. ADR-042. `NormalizedTagName.matchKey()`(공백·`-` 제거, 구분자만 있는 이름은 정규화 이름 유지), `TagEntity.matchKey`·index `idx_tag_match_key_status`, `TagJpaRepository.findByMatchKeyIn`, `TagBootstrapService.prepare`의 키 일치 단계(미해결 이름 키를 1회 조회, ACTIVE 1개일 때만 MATCHED, 진단 `matchKeyMatched`). `init_schema.sql`, 새 `db/tag_match_key_oracle.sql`(컬럼 추가 → 기존 행 키 채움 → NOT NULL → index), 장르 시드 local/prod SQL의 INSERT·UPDATE에 `match_key` 추가. 테스트: `NormalizedTagNameTest`, `TagEntityTest`, `TagBootstrapServiceTest` 4건, `TaxonomyJpaRepositoryTest`, `LocalGenreTagSeedTest`(2,222개 키가 Java 규칙과 일치). `server_tag_feature_architecture.md` 매칭 순서 갱신.
+- 2026-12-19: TAG-MATCH-KEY-001 완료. 사용자가 테스트 통과를 확인하고 완료 처리를 요청해 Plan을 `plans/completed/`로 이동했다. 명령별 실행 결과, 장르 지도 수동 확인 및 Oracle DDL 실제 적용은 미확인이다.
 
 ## 태그 수집 상태 통합 (2026-11-24)
 

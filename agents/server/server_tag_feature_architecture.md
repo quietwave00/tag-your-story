@@ -465,6 +465,7 @@ TagStatus
 규칙:
 
 - `ACTIVE`가 최종 서비스 노출의 기본 대상
+- `match_key`(not null, non-unique, index `(match_key, status)`)는 `normalized_name`에서 공백과 `-`를 뺀 매칭용 키다. ADR-042를 따른다.
 
 ---
 
@@ -925,6 +926,19 @@ Tag canonicalization
 MATCHED or NEW
 ```
 
+System Tag bootstrap(`TagBootstrapService.prepare`)의 매칭 순서 (ADR-042):
+
+```text
+1. APPROVED alias exact match
+2. tag.normalized_name exact match
+3. tag.match_key match (ACTIVE 태그가 정확히 하나일 때만 MATCHED)
+4. 신규 생성 후보
+```
+
+`match_key`는 `NormalizedTagName.matchKey()`(공백·`-` 제거)로 계산한다. 1·2단계에서 해결되지 않은 이름의 키를
+한 번의 `findByMatchKeyIn`으로 조회한다. 키가 ACTIVE 태그 둘 이상을 가리키면(`hyper techno`/`hypertechno`)
+매칭하지 않고 4단계로 간다. preparedMatches 없는 `ObservationWriteService.matchNewObservations`는 alias만 쓴다.
+
 MVP에서는 fuzzy matching을 자동 확정에 사용하지 않는다.
 
 잘못된 자동 매칭이 태그 품질을 훼손할 가능성이 크기 때문이다.
@@ -972,6 +986,8 @@ UK Garage
 ```
 
 처럼 punctuation 자체가 의미를 가질 수 있으므로 과도한 제거는 금지한다.
+`normalized_name`은 하이픈을 보존한다. 구분자 차이(`bossa nova`/`bossa-nova`/`bossanova`)는
+`normalized_name`이 아니라 별도 `match_key`로만 흡수한다(ADR-042).
 
 Normalization은 별도 Value Object 또는 Domain Service로 둔다.
 

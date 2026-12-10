@@ -88,6 +88,29 @@ class TaxonomyJpaRepositoryTest {
     }
 
     @Test
+    void matchKey는_중복을_허용하고_여러_키를_한_번에_조회한다() {
+        TagEntity hyperTechno = tagRepository.save(TagEntity.create(
+                "hyper techno", TagType.GENRE, TagStatus.ACTIVE, null));
+        TagEntity hypertechno = tagRepository.save(TagEntity.create(
+                "hypertechno", TagType.GENRE, TagStatus.ACTIVE, null));
+        TagEntity bossaNova = tagRepository.save(TagEntity.create(
+                "bossa nova", TagType.GENRE, TagStatus.ACTIVE, null));
+        tagRepository.save(TagEntity.create("post-rock", TagType.GENRE, TagStatus.ACTIVE, null));
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManager().getEntityManagerFactory()
+                .unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        List<TagEntity> found = tagRepository.findByMatchKeyIn(List.of("hypertechno", "bossanova", "missing"));
+
+        assertThat(found).extracting(TagEntity::getTagId).containsExactlyInAnyOrder(
+                hyperTechno.getTagId(), hypertechno.getTagId(), bossaNova.getTagId());
+        assertThat(found).extracting(TagEntity::getMatchKey).containsOnly("hypertechno", "bossanova");
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+    }
+
+    @Test
     void Tag와_Alias를_저장하고_조회한다() {
         TagEntity tag = tagRepository.save(tag("ambient", TagStatus.ACTIVE));
         aliasRepository.save(alias(tag, "Ambient", AliasStatus.APPROVED));
